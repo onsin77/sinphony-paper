@@ -1,0 +1,88 @@
+project:
+  name: vip-deaigc-5070
+  version: "2.0.0"
+
+paths:
+  data_dir: "data"
+  checkpoints_dir: "checkpoints"
+  reports_dir: "reports"
+  cache_dir: ".cache"
+
+models:
+  base_model: "unsloth/Qwen3-4B-Instruct-2507-bnb-4bit"
+  fallback_base_model: "Qwen/Qwen3-4B-Instruct-2507"
+  proxy_detector_base: "hfl/chinese-roberta-wwm-ext"
+  embedding_model: "BAAI/bge-large-zh-v1.5"
+  nli_model: "IDEA-CCNL/Erlangshen-Roberta-110M-NLI"
+  fluency_lm_model: "Qwen/Qwen2.5-0.5B"
+
+use_placeholder_training: true
+protected_terms_file: "configs/protected_terms.txt"
+
+thresholds:
+  bge_similarity_min: 0.86
+  nli_entailment_min: 0.50
+  nli_contradiction_max: 0.25
+  copy_13gram_ext_max: 0.16
+  copy_13gram_source_max: 0.55
+  ppl_min: 2.5
+  ppl_max: 160.0
+  dpo_margin_min: 0.10
+  human_proxy_filter_max: 0.55
+
+training:
+  sft:
+    max_seq_length: 672
+    lora_r: 16
+    lora_alpha: 32
+    lora_dropout: 0.0
+    per_device_train_batch_size: 1
+    gradient_accumulation_steps: 8
+    learning_rate: 2.0e-4
+    num_train_epochs: 1
+    warmup_ratio: 0.05
+    logging_steps: 5
+    save_steps: 15
+    save_total_limit: 2
+  proxy:
+    max_length: 512
+    stride: 256
+    per_device_train_batch_size: 8
+    gradient_accumulation_steps: 4
+    per_device_eval_batch_size: 16
+    learning_rate: 2.0e-5
+    num_train_epochs: 4
+  dpo:
+    max_length: 672
+    max_prompt_length: 416
+    beta: 0.1
+    per_device_train_batch_size: 1
+    gradient_accumulation_steps: 4
+    learning_rate: 1.0e-5
+    num_train_epochs: 2
+    warmup_ratio: 0.1
+    logging_steps: 2
+    save_steps: 100
+    save_total_limit: 2
+  grpo:
+    max_prompt_length: 352
+    max_completion_length: 320
+    num_generations: 4
+    per_device_train_batch_size: 2
+    steps_per_generation: 2
+    gradient_accumulation_steps: 2
+    learning_rate: 5.0e-6
+    beta: 0.04
+    temperature: 0.85
+    max_steps: 20
+    logging_steps: 2
+    save_steps: 20
+
+generation:
+  num_candidates: 4
+  temperatures: [0.6, 0.75, 0.9, 1.0]
+  top_p: 0.92
+  max_new_tokens: 384
+  repetition_penalty: 1.08
+
+protected_terms: []

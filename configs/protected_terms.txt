@@ -1,0 +1,42 @@
+# 学科专属保护术语表（每行一个词条，支持中文专有名词、英文缩写、材料/模型/化学式代号）
+# 以 # 开头的行和空行将被自动忽略。
+# 示例（可按你的研究领域自由增删）：
+CoMo/Al2O3
+LSTM-Attention
+AZ31
+NMP
+SiC
+AGV
+Halomonas
+COD
+NSE
+GFI
+RMSEA
+CFI
+Flickr30K
+mAP@0.5
+Recall@1
+BERT
+RoBERTa
+Transformer
+ResNet
+YOLOv8
+GPT
+Qwen
+PyTorch
+TensorFlow
+SPSS
+ANOVA
+pH
+RNA-seq
+PCR
+HPLC
+XRD
+SEM
+TEM
+XPS
+FTIR
+NMR
+EEG
+fMRI
+ECG

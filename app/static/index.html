@@ -1,0 +1,2262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sinphony Paper · 学术论文降 AIGC 与朱雀检测工作台</title>
+  <style>
+    :root {
+      --bg: #fff9fb;
+      --bg-soft: #fff2f6;
+      --card: #ffffff;
+      --card-tint: #fff6f9;
+      --border: #f5dce5;
+      --border-strong: #ecc2d2;
+      --primary: #e3658e;
+      --primary-hover: #cf517b;
+      --primary-soft: #ffedf3;
+      --primary-deep: #9d3559;
+      --ink: #2c2025;
+      --ink-secondary: #6e5861;
+      --ink-muted: #9f8791;
+      --ok: #1f8a68;
+      --ok-bg: #ebfaf4;
+      --ok-border: #bfead8;
+      --warn: #b4661a;
+      --warn-bg: #fff6e9;
+      --warn-border: #f4d6aa;
+      --bad: #c73859;
+      --bad-bg: #fff0f4;
+      --bad-border: #f7c4d1;
+      --shadow-sm: 0 4px 16px rgba(212, 108, 144, 0.06);
+      --shadow-md: 0 12px 32px rgba(212, 108, 144, 0.10);
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse 80% 45% at 50% -10%, #ffe8f0 0%, rgba(255, 249, 251, 0) 68%),
+        var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--primary-deep); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(255, 249, 251, 0.86);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #f391b1 0%, #e3658e 100%);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 16px rgba(227, 101, 142, 0.28);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--ink-secondary);
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .status-pill:hover {
+      border-color: var(--border-strong);
+      background: var(--card-tint);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #d8c2cb;
+      flex-shrink: 0;
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: #e39a3b; }
+    .dot.bad { background: var(--bad); }
+    .dot.pulse {
+      background: var(--primary);
+      box-shadow: 0 0 0 0 rgba(227, 101, 142, 0.55);
+      animation: pulse 1.6s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(227, 101, 142, 0.55); }
+      70% { box-shadow: 0 0 0 7px rgba(227, 101, 142, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(227, 101, 142, 0); }
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 16px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .btn:disabled {
+      opacity: 0.52;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #eb789e 0%, #df5c87 100%);
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(227, 101, 142, 0.26);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #e1658e 0%, #cf4c77 100%);
+      transform: translateY(-1px);
+      box-shadow: 0 8px 22px rgba(227, 101, 142, 0.32);
+    }
+
+    .btn-soft {
+      background: var(--primary-soft);
+      color: var(--primary-deep);
+      border-color: var(--border);
+    }
+
+    .btn-soft:hover:not(:disabled) {
+      background: #ffe0ec;
+      border-color: var(--border-strong);
+    }
+
+    .btn-ghost {
+      background: var(--card);
+      color: var(--ink-secondary);
+      border-color: var(--border);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      color: var(--ink);
+      background: var(--card-tint);
+    }
+
+    .btn-danger {
+      background: var(--bad-bg);
+      color: var(--bad);
+      border-color: var(--bad-border);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: #ffe2ea;
+    }
+
+    .btn-block { width: 100%; padding: 12px 18px; font-size: 14px; }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
+
+    /* Main Grid */
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 24px 24px 56px;
+    }
+
+    .setup-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: linear-gradient(90deg, #fff1f6 0%, #fff8fa 100%);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 13px 18px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .setup-banner.visible { display: flex; flex-wrap: wrap; }
+    .setup-banner strong { color: var(--primary-deep); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 380px minmax(0, 1fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .stack { display: flex; flex-direction: column; gap: 18px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Dropzone */
+    .dropzone {
+      position: relative;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--card-tint);
+      padding: 26px 18px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--primary);
+      background: #ffedf4;
+    }
+
+    .dropzone-icon {
+      width: 44px;
+      height: 44px;
+      margin: 0 auto 10px;
+      border-radius: 14px;
+      background: #fff;
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      color: var(--primary);
+    }
+
+    .dropzone-main {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .dropzone-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .file-chip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding: 10px 13px;
+      border-radius: var(--radius-sm);
+      background: var(--primary-soft);
+      border: 1px solid var(--border-strong);
+    }
+
+    .file-chip.visible { display: flex; }
+
+    .file-chip-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .file-chip-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--primary-deep);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-chip-meta {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    /* Form Controls */
+    .field { margin-top: 16px; }
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      margin-bottom: 8px;
+    }
+
+    .seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--bg-soft);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      padding: 8px 6px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .seg button.active {
+      background: #fff;
+      color: var(--primary-deep);
+      box-shadow: 0 2px 8px rgba(212, 108, 144, 0.14);
+    }
+
+    .seg-desc {
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
+    details.advanced {
+      margin-top: 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    details.advanced summary {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      cursor: pointer;
+      user-select: none;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    details.advanced summary::-webkit-details-marker { display: none; }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .input-text {
+      width: 100%;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--ink);
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .input-text:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(227, 101, 142, 0.15);
+    }
+
+    .cta-stack {
+      margin-top: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* History List */
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .history-item:hover {
+      border-color: var(--border-strong);
+      background: var(--card-tint);
+    }
+
+    .history-item.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .history-main { min-width: 0; flex: 1; }
+    .history-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .history-meta {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-top: 3px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .history-del {
+      background: transparent;
+      border: none;
+      color: var(--ink-muted);
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .history-del:hover { color: var(--bad); background: var(--bad-bg); }
+
+    /* Empty / Onboarding Panel */
+    .welcome-card {
+      padding: 40px 30px;
+      text-align: center;
+    }
+
+    .welcome-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary-deep);
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    .welcome-card h2 {
+      margin: 0 0 10px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .welcome-card p {
+      margin: 0 auto 26px;
+      max-width: 540px;
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: var(--ink-secondary);
+    }
+
+    .step-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      text-align: left;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 720px) {
+      .step-grid { grid-template-columns: 1fr; }
+    }
+
+    .step-tile {
+      background: var(--card-tint);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+    }
+
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      margin-bottom: 10px;
+    }
+
+    .step-tile h4 {
+      margin: 0 0 5px;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+
+    .step-tile p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--ink-muted);
+    }
+
+    /* Progress View */
+    .progress-bar-track {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin: 14px 0 18px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f395b4 0%, #e3658e 100%);
+      transition: width 0.45s ease;
+    }
+
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .stepper-node {
+      padding: 9px 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-tint);
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .stepper-node.done {
+      border-color: var(--ok-border);
+      background: var(--ok-bg);
+      color: var(--ok);
+      font-weight: 600;
+    }
+
+    .stepper-node.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary-deep);
+      font-weight: 700;
+    }
+
+    .log-box {
+      background: #2b2125;
+      color: #fbeaf0;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.6;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      max-height: 260px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Zhuque Hero Card */
+    .zhuque-hero {
+      background: linear-gradient(135deg, #fff3f7 0%, #ffffff 55%, #fff7fa 100%);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+      box-shadow: var(--shadow-md);
+    }
+
+    .zhuque-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .zhuque-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--primary-deep);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .zhuque-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 680px) {
+      .zhuque-metrics { grid-template-columns: 1fr; }
+    }
+
+    .zq-tile {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 15px 16px;
+    }
+
+    .zq-label {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+    }
+
+    .zq-val {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .zq-val.good { color: var(--ok); }
+    .zq-val.rose { color: var(--primary-deep); }
+    .zq-sub {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-top: 5px;
+    }
+
+    .zq-notice {
+      background: #fff;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    .zq-loop-box {
+      margin-top: 10px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--card-tint);
+      border: 1px solid var(--border);
+    }
+
+    .zq-loop-params {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 9px;
+    }
+
+    .zq-traj {
+      margin-top: 12px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: #fff;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .zq-traj-steps {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-weight: 600;
+      color: var(--primary-deep);
+    }
+
+    /* Compact KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 780px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .kpi-lbl {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    .kpi-num {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 5px;
+    }
+
+    /* Action Bar */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .action-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Diff Explorer */
+    .diff-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .diff-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .para-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: #fff;
+      padding: 16px 18px;
+    }
+
+    .para-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .para-tags {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .badge-rose { background: var(--primary-soft); color: var(--primary-deep); }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); }
+    .badge-bad { background: var(--bad-bg); color: var(--bad); }
+    .badge-muted { background: #f6eff2; color: var(--ink-secondary); }
+
+    .para-diff {
+      font-size: 13.5px;
+      line-height: 1.82;
+      color: var(--ink);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .para-diff del {
+      background: #ffe3eb;
+      color: #a82848;
+      text-decoration: line-through;
+      padding: 1px 2px;
+      border-radius: 4px;
+    }
+
+    .para-diff ins {
+      background: #e2f7ee;
+      color: #166a4f;
+      text-decoration: none;
+      padding: 1px 2px;
+      border-radius: 4px;
+    }
+
+    .para-side {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .para-side { grid-template-columns: 1fr; }
+    }
+
+    .side-box {
+      background: var(--card-tint);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-size: 13px;
+      line-height: 1.75;
+    }
+
+    .side-box-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      margin-bottom: 5px;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(44, 32, 37, 0.38);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 60;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 520px;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 24px 26px;
+      box-shadow: 0 24px 60px rgba(157, 53, 89, 0.18);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .modal-head h3 { margin: 0; font-size: 17px; color: var(--ink); }
+
+    .modal-note {
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--ink-secondary);
+      background: var(--card-tint);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 13px;
+      margin-bottom: 16px;
+    }
+
+    .key-block {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 15px;
+      margin-bottom: 14px;
+      background: #fff;
+    }
+
+    .key-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    .key-test-msg {
+      margin-top: 8px;
+      font-size: 12px;
+      min-height: 16px;
+    }
+
+    .key-test-msg.ok { color: var(--ok); }
+    .key-test-msg.bad { color: var(--bad); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 90;
+      background: var(--ink);
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      box-shadow: 0 12px 30px rgba(44, 32, 37, 0.22);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none">
+          <path d="M12 3C8.8 5.2 7 8.4 7 11.7C7 15.2 9.4 18 12 20.5C14.6 18 17 15.2 17 11.7C17 8.4 15.2 5.2 12 3Z" fill="#fff" fill-opacity="0.95"/>
+          <path d="M12 7.5V19.5" stroke="#E3658E" stroke-width="1.7" stroke-linecap="round"/>
+          <circle cx="12" cy="11.5" r="1.4" fill="#E3658E"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">Sinphony Paper <span class="badge badge-rose" style="margin-left:6px;vertical-align:middle;">v1.4</span></div>
+        <div class="brand-sub">学术论文无反弹降 AIGC · DeepSeek × 本地 V5 洗指纹 × 腾讯朱雀闭环靶向精修</div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="status-pill" id="pillModel" title="本地 V5 模型权重状态">
+        <span class="dot" id="dotModel"></span>
+        <span id="txtModel">检测模型中…</span>
+      </div>
+      <div class="status-pill" id="pillDs" onclick="openSettingsModal()" title="点击配置 DeepSeek API Key">
+        <span class="dot" id="dotDs"></span>
+        <span id="txtDs">DeepSeek</span>
+      </div>
+      <div class="status-pill" id="pillZq" onclick="openSettingsModal()" title="点击配置腾讯朱雀 API Key">
+        <span class="dot" id="dotZq"></span>
+        <span id="txtZq">腾讯朱雀</span>
+      </div>
+      <button class="btn btn-soft btn-sm" onclick="openSettingsModal()">⚙ API 密钥配置</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <div class="setup-banner" id="setupBanner">
+    <div>
+      <strong>首次使用提示：</strong>Sinphony Paper 开源版本不内置任何第三方密钥。请先填入您自己的 <strong>DeepSeek</strong> 与 <strong>腾讯朱雀</strong> API Key（仅保存在本机 <code>.env</code> 中）。
+    </div>
+    <button class="btn btn-primary btn-sm" onclick="openSettingsModal()">立即配置 API Key</button>
+  </div>
+
+  <div class="workspace">
+    <!-- Left Column: Upload + Settings + History -->
+    <div class="stack">
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">导入论文</h2>
+          <span class="card-hint">支持 .docx / .pdf</span>
+        </div>
+
+        <input type="file" id="fileInput" accept=".docx,.pdf" class="hidden" />
+        <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+          <div class="dropzone-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="dropzone-main">点击或拖拽论文至此处</div>
+          <div class="dropzone-sub">保留 Word 标题、表格与公式骨架 · 自动排除参考文献</div>
+        </div>
+
+        <div class="file-chip" id="fileChip">
+          <div class="file-chip-info">
+            <div class="file-chip-name" id="fileChipName"></div>
+            <div class="file-chip-meta" id="fileChipMeta"></div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="clearUploadedFile()" title="更换文件">更换</button>
+        </div>
+
+        <div class="field">
+          <div class="field-label"><span>降 AI 强度</span><span class="card-hint" id="modeHint">深度无反弹</span></div>
+          <div class="seg" data-group="mode">
+            <button type="button" data-val="deep" class="active">深度 deep</button>
+            <button type="button" data-val="balanced">均衡 balanced</button>
+            <button type="button" data-val="conservative">保守保真</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label"><span>核心改写引擎</span><span class="card-hint" id="engineHint">多源重构 + 本地洗指纹</span></div>
+          <div class="seg" data-group="engine">
+            <button type="button" data-val="cascade" class="active">级联推荐</button>
+            <button type="button" data-val="local">纯本地离线</button>
+            <button type="button" data-val="api">纯 API</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label"><span>腾讯朱雀 API 复检</span><span class="card-hint">自动返回降 AI 前后对照</span></div>
+          <div class="seg" data-group="zhuque_eval">
+            <button type="button" data-val="merge" class="active">整篇对比</button>
+            <button type="button" data-val="full">整篇 + 逐段</button>
+            <button type="button" data-val="off">暂不检测</button>
+          </div>
+          <div class="seg-desc" id="zqModeDesc">推荐：整篇合并检测（原稿 + 终稿仅调用 2 次朱雀 API，省额度且贴近整篇提交口径）。</div>
+
+          <div class="zq-loop-box" id="zqLoopBox">
+            <label class="toggle-row" style="margin-top:0;font-weight:600;color:var(--primary-deep);">
+              <span>整篇超标自动按朱雀标红靶向再降</span>
+              <input type="checkbox" id="chkZqAutoLoop" checked onchange="syncZqLoopInputs()" />
+            </label>
+            <div class="zq-loop-params" id="zqLoopParams">
+              <div>
+                <div class="card-hint" style="margin-bottom:4px;">目标阈值（≤ %）</div>
+                <input type="number" id="inpZqTargetPct" class="input-text" style="padding:6px 10px;font-size:12.5px;" value="30" min="5" max="80" step="5" />
+              </div>
+              <div>
+                <div class="card-hint" style="margin-bottom:4px;">最多返工轮次</div>
+                <select id="selZqMaxRounds" class="input-text" style="padding:6px 10px;font-size:12.5px;">
+                  <option value="1">1 轮（省额度）</option>
+                  <option value="2" selected>2 轮（推荐）</option>
+                  <option value="3">3 轮（强攻坚）</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <details class="advanced">
+          <summary><span>高级参数（事实核查 & 预算上限）</span><span>▾</span></summary>
+          <label class="toggle-row">
+            <span>启用 DeepSeek 严格数据核查（防数值错位）</span>
+            <input type="checkbox" id="chkFactCheck" checked />
+          </label>
+          <div class="field" style="margin-top:10px;">
+            <div class="field-label"><span>朱雀单次 Token 预算上限</span></div>
+            <input type="number" id="inpZqBudget" class="input-text" value="60000" min="2000" max="500000" step="2000" />
+          </div>
+        </details>
+
+        <div class="cta-stack">
+          <button class="btn btn-primary btn-block" id="btnStart" onclick="startDeaigc()" disabled>
+            ✦ 开始自动降 AI 并检测
+          </button>
+          <button class="btn btn-ghost btn-block btn-sm" id="btnStandaloneZq" onclick="runStandaloneZhuque()" disabled>
+            仅用腾讯朱雀检测当前原稿
+          </button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">处理记录</h2>
+          <button class="btn btn-ghost btn-sm" onclick="refreshRuns()">刷新</button>
+        </div>
+        <div class="history-list" id="historyList">
+          <div class="card-hint" style="text-align:center;padding:18px 0;">暂无记录，上传论文后即会显示在此</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Column: Welcome / Progress / Results -->
+    <div class="stack" id="rightPane">
+      <!-- 1. Welcome State -->
+      <section class="card welcome-card" id="viewWelcome">
+        <div class="welcome-badge">🌸 Sinphony Paper v1.4 · Zhuque Closed-Loop V5</div>
+        <h2>让学术论文回归自然人声，而非模板腔</h2>
+        <p>
+          集成 <strong>DeepSeek 多源重构</strong>、<strong>本地 Qwen3-4B V5 净版洗指纹</strong>、<strong>刚性数据/公式原子锁</strong> 与 <strong>腾讯朱雀官方检测</strong>。全链路坚持零标点作弊、零数据篡改、零反弹。
+        </p>
+
+        <div class="step-grid">
+          <div class="step-tile">
+            <div class="step-num">1</div>
+            <h4>配置双 API Key</h4>
+            <p>填入您自己的 DeepSeek 与腾讯朱雀密钥，仅存本机 <code>.env</code>，安全私密。</p>
+          </div>
+          <div class="step-tile">
+            <div class="step-num">2</div>
+            <h4>拖入 Word 或 PDF</h4>
+            <p>自动识别标题、图表、参考文献并跳过保护区，仅重写学术正文段落。</p>
+          </div>
+          <div class="step-tile">
+            <div class="step-num">3</div>
+            <h4>一键降 AI + 朱雀对照</h4>
+            <p>自动输出降 AI 后的 Word、逐段红绿 Diff 报告，并实时返回腾讯朱雀 AIGC 率。</p>
+          </div>
+        </div>
+
+        <div class="action-group" style="justify-content:center;">
+          <button class="btn btn-primary" onclick="openSettingsModal()">配置 DeepSeek / 腾讯朱雀 Key</button>
+          <button class="btn btn-soft" onclick="document.getElementById('fileInput').click()">选择论文文件</button>
+        </div>
+      </section>
+
+      <!-- 2. Standalone Zhuque Result -->
+      <section class="zhuque-hero hidden" id="viewStandaloneZq">
+        <div class="zhuque-top">
+          <div class="zhuque-title">🌸 腾讯朱雀原稿检测结果 · <span id="stZqFilename"></span></div>
+          <button class="btn btn-ghost btn-sm" onclick="showView('welcome')">返回</button>
+        </div>
+        <div id="stZqBody"></div>
+      </section>
+
+      <!-- 3. Live Progress State -->
+      <section class="card hidden" id="viewProgress">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title"><span class="dot pulse"></span> <span id="progTitle">正在处理论文…</span></h2>
+            <div class="card-hint" id="progStage" style="margin-top:4px;">正在启动引擎…</div>
+          </div>
+          <button class="btn btn-danger btn-sm" id="btnCancel" onclick="cancelActiveRun()">取消任务</button>
+        </div>
+
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progFill"></div>
+        </div>
+
+        <div class="stepper" id="stepper">
+          <div class="stepper-node" data-step="1">1. 风险扫描</div>
+          <div class="stepper-node" data-step="2">2. 语义重构</div>
+          <div class="stepper-node" data-step="3">3. V5 洗指纹</div>
+          <div class="stepper-node" data-step="4">4. 事实核验</div>
+          <div class="stepper-node" data-step="5">5. 朱雀复检</div>
+        </div>
+
+        <div class="field-label"><span>实时处理日志</span><span class="card-hint" id="progPercent">0%</span></div>
+        <div class="log-box" id="progLogs">等待日志输出…</div>
+      </section>
+
+      <!-- 4. Completed / Failed Result Dashboard -->
+      <div class="stack hidden" id="viewResult">
+        <section class="card hidden" id="resErrorBox" style="border-color:var(--bad-border);background:var(--bad-bg);">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="color:var(--bad);">任务未完成</h3>
+            <span class="badge badge-bad" id="resStatusBadge">failed</span>
+          </div>
+          <div id="resErrorMsg" style="font-size:13px;color:var(--ink-secondary);line-height:1.6;"></div>
+        </section>
+
+        <!-- Tencent Zhuque Hero Banner -->
+        <section class="zhuque-hero" id="resZhuqueCard">
+          <div class="zhuque-top">
+            <div class="zhuque-title">
+              <span>🌸 腾讯朱雀官方 AIGC 率对照</span>
+              <span class="badge badge-rose" id="resFileBadge"></span>
+            </div>
+            <div class="action-group">
+              <select id="selRerunZqMode" class="input-text" style="width:auto;padding:5px 10px;font-size:12px;">
+                <option value="merge">整篇对比（2次调用）</option>
+                <option value="full">整篇 + 逐段</option>
+              </select>
+              <button class="btn btn-soft btn-sm" id="btnRerunZq" onclick="rerunZhuqueOnSelected()">重新调用朱雀检测</button>
+            </div>
+          </div>
+          <div id="resZhuqueBody"></div>
+        </section>
+
+        <!-- 4 Local Metrics -->
+        <section class="kpi-grid" id="resKpiGrid"></section>
+
+        <!-- Download Action Bar -->
+        <section class="card" style="padding:16px 20px;">
+          <div class="action-bar">
+            <div class="action-group">
+              <a class="btn btn-primary" id="dlDocx" href="#" download>⬇ 下载降 AI 后 Word (.docx)</a>
+              <a class="btn btn-soft" id="openHtml" href="#" target="_blank" rel="noopener">在新标签查看完整 Diff</a>
+            </div>
+            <div class="action-group">
+              <a class="btn btn-ghost btn-sm" id="dlHtml" href="#" download>下载 HTML 报告</a>
+              <a class="btn btn-ghost btn-sm" id="dlJson" href="#" download>下载 QA JSON</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- Interactive Paragraph Diff Explorer -->
+        <section class="card">
+          <div class="card-head">
+            <h3 class="card-title">逐段红绿 Diff 与事实核验</h3>
+            <div class="action-group">
+              <button class="pill-btn active" id="btnViewInline" onclick="setDiffViewMode('inline')">行内红绿对比</button>
+              <button class="pill-btn" id="btnViewSide" onclick="setDiffViewMode('side')">左右对照</button>
+            </div>
+          </div>
+
+          <div class="diff-toolbar">
+            <div class="filter-pills" id="diffFilters">
+              <button class="pill-btn active" data-filter="all">全部段落</button>
+              <button class="pill-btn" data-filter="rewritten">已改写</button>
+              <button class="pill-btn" data-filter="zqrefined">朱雀靶向精修</button>
+              <button class="pill-btn" data-filter="highrisk">高风险原稿</button>
+              <button class="pill-btn" data-filter="review">需复核</button>
+            </div>
+            <input type="search" id="diffSearch" class="input-text" style="max-width:240px;padding:6px 12px;font-size:12.5px;" placeholder="搜索关键词或段落号…" oninput="renderDiffList()" />
+          </div>
+
+          <div class="diff-list" id="diffList"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- API Settings Modal -->
+<div class="modal-backdrop" id="settingsModal" onclick="if(event.target===this) closeSettingsModal()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-head">
+      <h3 id="settingsTitle">⚙ 配置您的 API 密钥</h3>
+      <button class="btn btn-ghost btn-sm" onclick="closeSettingsModal()">关闭</button>
+    </div>
+
+    <div class="modal-note">
+      所有密钥仅保存在本机 <code>.env</code> 文件中（已加入 <code>.gitignore</code>），绝不会上传或分享给任何第三方。留空表示保持原有配置不变。
+    </div>
+
+    <div class="key-block">
+      <div class="field-label" style="margin-bottom:2px;">
+        <span>DeepSeek API Key（<code>DEEPSEEK_API_KEY</code>）</span>
+        <span class="badge badge-muted" id="modalDsState">未配置</span>
+      </div>
+      <div class="card-hint">用于多源学术重构与严格数据事实核查（<a href="https://platform.deepseek.com" target="_blank" rel="noopener">platform.deepseek.com</a>）</div>
+      <div class="key-row">
+        <input type="password" id="inpDsKey" class="input-text" placeholder="输入新的 sk-... 密钥" autocomplete="off" />
+        <button class="btn btn-ghost btn-sm" type="button" onclick="togglePw('inpDsKey')">显示</button>
+        <button class="btn btn-soft btn-sm" type="button" onclick="testSingleKey('deepseek')">测试连接</button>
+      </div>
+      <div class="key-test-msg" id="msgDsTest"></div>
+    </div>
+
+    <div class="key-block">
+      <div class="field-label" style="margin-bottom:2px;">
+        <span>腾讯朱雀 API Key（<code>MAKERS_MODELS_KEY</code>）</span>
+        <span class="badge badge-muted" id="modalZqState">未配置</span>
+      </div>
+      <div class="card-hint">用于自动返回降 AI 前后官方 AIGC 率对照（腾讯朱雀大模型检测接口）</div>
+      <div class="key-row">
+        <input type="password" id="inpZqKey" class="input-text" placeholder="输入新的朱雀 API Key" autocomplete="off" />
+        <button class="btn btn-ghost btn-sm" type="button" onclick="togglePw('inpZqKey')">显示</button>
+        <button class="btn btn-soft btn-sm" type="button" onclick="testSingleKey('zhuque')">测试连接</button>
+      </div>
+      <div class="key-test-msg" id="msgZqTest"></div>
+    </div>
+
+    <div class="action-bar" style="margin-top:18px;">
+      <button class="btn btn-ghost btn-sm" type="button" onclick="clearSavedKeys()">清空已保存密钥</button>
+      <div class="action-group">
+        <button class="btn btn-ghost" type="button" onclick="closeSettingsModal()">取消</button>
+        <button class="btn btn-primary" type="button" onclick="saveSettings()">保存到本机 .env</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STATE = {
+  status: null,
+  uploadedRunId: null,
+  uploadedFilename: "",
+  selectedRunId: null,
+  selectedRunDetail: null,
+  pollTimer: null,
+  mode: "deep",
+  engine: "cascade",
+  zhuque_eval: "merge",
+  diffFilter: "all",
+  diffViewMode: "inline",
+};
+
+const MODE_HINTS = {
+  deep: "深度无反弹（推荐）",
+  balanced: "均衡降 AI 与原句保留",
+  conservative: "最小改动、极致保真",
+};
+const ENGINE_HINTS = {
+  cascade: "DeepSeek 多源重构 + 本地 V5 洗指纹",
+  local: "100% 本地 8GB 显卡离线零 API 费用",
+  api: "纯 DeepSeek API + 本地裁判（轻量）",
+};
+const ZQ_HINTS = {
+  merge: "推荐：整篇合并检测（原稿 + 终稿仅调用 2 次朱雀 API，省额度且贴近整篇提交口径）。",
+  full: "整篇合并 + 每段单独调用腾讯朱雀，可查看逐段降幅（Token 消耗更高）。",
+  off: "跳过自动朱雀检测；处理完成后仍可在结果页随时补测。",
+};
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function apiJson(url, opts = {}) {
+  const res = await fetch(url, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+// Segmented controls wiring
+document.querySelectorAll(".seg").forEach((seg) => {
+  const group = seg.dataset.group;
+  seg.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      seg.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      STATE[group] = btn.dataset.val;
+      if (group === "mode") document.getElementById("modeHint").textContent = MODE_HINTS[STATE.mode];
+      if (group === "engine") document.getElementById("engineHint").textContent = ENGINE_HINTS[STATE.engine];
+      if (group === "zhuque_eval") {
+        document.getElementById("zqModeDesc").textContent = ZQ_HINTS[STATE.zhuque_eval];
+        document.getElementById("zqLoopBox").classList.toggle("hidden", STATE.zhuque_eval === "off");
+      }
+    });
+  });
+});
+
+function syncZqLoopInputs() {
+  const on = document.getElementById("chkZqAutoLoop").checked;
+  document.getElementById("zqLoopParams").style.opacity = on ? "1" : "0.45";
+  document.getElementById("inpZqTargetPct").disabled = !on;
+  document.getElementById("selZqMaxRounds").disabled = !on;
+}
+
+// Diff filters wiring
+document.querySelectorAll("#diffFilters button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#diffFilters button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    STATE.diffFilter = btn.dataset.filter;
+    renderDiffList();
+  });
+});
+
+function setDiffViewMode(mode) {
+  STATE.diffViewMode = mode;
+  document.getElementById("btnViewInline").classList.toggle("active", mode === "inline");
+  document.getElementById("btnViewSide").classList.toggle("active", mode === "side");
+  renderDiffList();
+}
+
+function showView(name) {
+  ["viewWelcome", "viewStandaloneZq", "viewProgress", "viewResult"].forEach((id) => {
+    document.getElementById(id).classList.add("hidden");
+  });
+  const map = {
+    welcome: "viewWelcome",
+    standalone: "viewStandaloneZq",
+    progress: "viewProgress",
+    result: "viewResult",
+  };
+  document.getElementById(map[name]).classList.remove("hidden");
+}
+
+// Drag & Drop upload
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("fileInput");
+
+["dragenter", "dragover"].forEach((ev) => {
+  dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+});
+["dragleave", "drop"].forEach((ev) => {
+  dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); });
+});
+dropzone.addEventListener("drop", (e) => {
+  const f = e.dataTransfer?.files?.[0];
+  if (f) handleFileUpload(f);
+});
+fileInput.addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  if (f) handleFileUpload(f);
+  fileInput.value = "";
+});
+
+async function handleFileUpload(file) {
+  const low = file.name.toLowerCase();
+  if (!low.endsWith(".docx") && !low.endsWith(".pdf")) {
+    showToast("仅支持导入 .docx 或 .pdf 格式的论文");
+    return;
+  }
+  try {
+    showToast(`正在上传 ${file.name}…`);
+    const res = await fetch("/api/upload", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-Filename": encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "上传失败");
+
+    STATE.uploadedRunId = data.run_id;
+    STATE.uploadedFilename = data.filename;
+    document.getElementById("fileChipName").textContent = data.filename;
+    document.getElementById("fileChipMeta").textContent = `${(data.size_bytes / 1024).toFixed(1)} KB · 已就绪`;
+    document.getElementById("fileChip").classList.add("visible");
+    document.getElementById("btnStart").disabled = false;
+    document.getElementById("btnStandaloneZq").disabled = false;
+    showToast("论文已导入，可以开始自动降 AI");
+    await refreshRuns();
+  } catch (err) {
+    showToast(`上传失败：${err.message}`);
+  }
+}
+
+function clearUploadedFile() {
+  STATE.uploadedRunId = null;
+  STATE.uploadedFilename = "";
+  document.getElementById("fileChip").classList.remove("visible");
+  document.getElementById("btnStart").disabled = true;
+  document.getElementById("btnStandaloneZq").disabled = true;
+}
+
+// Refresh system status
+async function refreshStatus() {
+  try {
+    const st = await apiJson("/api/status");
+    STATE.status = st;
+
+    const dotModel = document.getElementById("dotModel");
+    const txtModel = document.getElementById("txtModel");
+    if (st.models.all_ready) {
+      dotModel.className = "dot ok";
+      txtModel.textContent = st.gpu.available ? `V5 就绪 · ${st.gpu.name.replace("NVIDIA GeForce ", "")}` : "V5 权重就绪";
+    } else if (st.models.proxy_ready) {
+      dotModel.className = "dot warn";
+      txtModel.textContent = "缺少本地 LoRA（可用 API 模式）";
+    } else {
+      dotModel.className = "dot bad";
+      txtModel.textContent = "未安装 V5 模型权重";
+    }
+
+    document.getElementById("dotDs").className = "dot " + (st.keys.deepseek_configured ? "ok" : "warn");
+    document.getElementById("txtDs").textContent = st.keys.deepseek_configured ? "DeepSeek ✓" : "DeepSeek 未配置";
+    document.getElementById("dotZq").className = "dot " + (st.keys.zhuque_configured ? "ok" : "warn");
+    document.getElementById("txtZq").textContent = st.keys.zhuque_configured ? "腾讯朱雀 ✓" : "腾讯朱雀 未配置";
+
+    document.getElementById("modalDsState").textContent = st.keys.deepseek_configured ? `已配置 ${st.keys.deepseek_masked}` : "未配置";
+    document.getElementById("modalDsState").className = "badge " + (st.keys.deepseek_configured ? "badge-ok" : "badge-warn");
+    document.getElementById("modalZqState").textContent = st.keys.zhuque_configured ? `已配置 ${st.keys.zhuque_masked}` : "未配置";
+    document.getElementById("modalZqState").className = "badge " + (st.keys.zhuque_configured ? "badge-ok" : "badge-warn");
+
+    const needKeys = !st.keys.deepseek_configured || !st.keys.zhuque_configured;
+    document.getElementById("setupBanner").classList.toggle("visible", needKeys);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+// Settings modal
+function openSettingsModal() {
+  document.getElementById("inpDsKey").value = "";
+  document.getElementById("inpZqKey").value = "";
+  document.getElementById("msgDsTest").textContent = "";
+  document.getElementById("msgZqTest").textContent = "";
+  document.getElementById("settingsModal").classList.add("open");
+  refreshStatus();
+}
+
+function closeSettingsModal() {
+  document.getElementById("settingsModal").classList.remove("open");
+}
+
+function togglePw(id) {
+  const el = document.getElementById(id);
+  el.type = el.type === "password" ? "text" : "password";
+}
+
+async function saveSettings() {
+  const ds = document.getElementById("inpDsKey").value.trim();
+  const zq = document.getElementById("inpZqKey").value.trim();
+  const payload = {};
+  if (ds) payload.deepseek_key = ds;
+  if (zq) payload.zhuque_key = zq;
+  if (!ds && !zq) {
+    showToast("未输入新密钥，原有配置保持不变");
+    closeSettingsModal();
+    return;
+  }
+  try {
+    await apiJson("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    showToast("API 密钥已保存至本机 .env");
+    await refreshStatus();
+    closeSettingsModal();
+  } catch (err) {
+    showToast(`保存失败：${err.message}`);
+  }
+}
+
+async function clearSavedKeys() {
+  if (!confirm("确定清空本机 .env 中的 DeepSeek 与腾讯朱雀 API Key 吗？")) return;
+  try {
+    await apiJson("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deepseek_key: "", zhuque_key: "" }),
+    });
+    showToast("已清空本机保存的 API 密钥");
+    await refreshStatus();
+  } catch (err) {
+    showToast(`清空失败：${err.message}`);
+  }
+}
+
+async function testSingleKey(target) {
+  const inputId = target === "deepseek" ? "inpDsKey" : "inpZqKey";
+  const msgId = target === "deepseek" ? "msgDsTest" : "msgZqTest";
+  const msgEl = document.getElementById(msgId);
+  msgEl.className = "key-test-msg";
+  msgEl.textContent = "正在验证连通性…";
+  try {
+    const res = await apiJson("/api/settings/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target, key: document.getElementById(inputId).value.trim() }),
+    });
+    msgEl.className = "key-test-msg " + (res.ok ? "ok" : "bad");
+    msgEl.textContent = (res.ok ? "✓ " : "✕ ") + res.message;
+  } catch (err) {
+    msgEl.className = "key-test-msg bad";
+    msgEl.textContent = "✕ " + err.message;
+  }
+}
+
+// Start De-AIGC Run
+async function startDeaigc() {
+  if (!STATE.uploadedRunId) {
+    showToast("请先导入一篇 .docx 或 .pdf 论文");
+    return;
+  }
+  const btn = document.getElementById("btnStart");
+  btn.disabled = true;
+  try {
+    const autoLoopOn = document.getElementById("chkZqAutoLoop").checked && STATE.zhuque_eval !== "off";
+    const meta = await apiJson("/api/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        run_id: STATE.uploadedRunId,
+        mode: STATE.mode,
+        engine: STATE.engine,
+        fact_check: document.getElementById("chkFactCheck").checked,
+        zhuque_eval: STATE.zhuque_eval,
+        zhuque_budget: Number(document.getElementById("inpZqBudget").value || 60000),
+        zhuque_target_pct: Number(document.getElementById("inpZqTargetPct").value || 30),
+        zhuque_max_rounds: autoLoopOn ? Number(document.getElementById("selZqMaxRounds").value || 2) : 0,
+      }),
+    });
+    STATE.selectedRunId = meta.run_id;
+    renderProgress(meta);
+    showView("progress");
+    startPolling(meta.run_id);
+    await refreshRuns();
+  } catch (err) {
+    showToast(err.message);
+    btn.disabled = false;
+  }
+}
+
+async function runStandaloneZhuque() {
+  if (!STATE.uploadedRunId) return;
+  const btn = document.getElementById("btnStandaloneZq");
+  btn.disabled = true;
+  btn.textContent = "正在调用腾讯朱雀检测…";
+  try {
+    const data = await apiJson(`/api/runs/${STATE.uploadedRunId}/zhuque`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "merge",
+        zhuque_budget: Number(document.getElementById("inpZqBudget").value || 60000),
+      }),
+    });
+    document.getElementById("stZqFilename").textContent = `${data.filename}（${data.n_paras} 段正文）`;
+    const zq = data.zhuque_eval || {};
+    const wd = zq.whole_doc;
+    if (wd) {
+      const m = wd.orig;
+      document.getElementById("stZqBody").innerHTML = `
+        <div class="zhuque-metrics">
+          <div class="zq-tile">
+            <div class="zq-label">腾讯朱雀整篇 AIGC 占比</div>
+            <div class="zq-val ${m.ai_pct < 30 ? 'good' : 'rose'}">${m.ai_pct.toFixed(1)}%</div>
+            <div class="zq-sub">明确 AI ${m.definite_ai_pct.toFixed(1)}% · 疑似 AI ${m.suspected_ai_pct.toFixed(1)}%</div>
+          </div>
+          <div class="zq-tile">
+            <div class="zq-label">人工特征占比</div>
+            <div class="zq-val good">${m.human_pct.toFixed(1)}%</div>
+            <div class="zq-sub">is_merge=true 官方整篇口径</div>
+          </div>
+          <div class="zq-tile">
+            <div class="zq-label">整篇 AI 置信度</div>
+            <div class="zq-val">${m.confidence.toFixed(4)}</div>
+            <div class="zq-sub">越接近 0 越自然</div>
+          </div>
+        </div>`;
+    } else {
+      document.getElementById("stZqBody").innerHTML = `
+        <div class="zq-notice">
+          <div>${escHtml(zq.error || zq.message || "未获得朱雀检测结果")}</div>
+          <button class="btn btn-primary btn-sm" onclick="openSettingsModal()">配置朱雀 Key</button>
+        </div>`;
+    }
+    showView("standalone");
+  } catch (err) {
+    showToast(`朱雀检测失败：${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "仅用腾讯朱雀检测当前原稿";
+  }
+}
+
+async function cancelActiveRun() {
+  if (!STATE.selectedRunId) return;
+  try {
+    await apiJson(`/api/runs/${STATE.selectedRunId}/cancel`, { method: "POST" });
+    showToast("已发送取消指令");
+    await selectRun(STATE.selectedRunId);
+    await refreshRuns();
+  } catch (err) {
+    showToast(`取消失败：${err.message}`);
+  }
+}
+
+function startPolling(runId) {
+  stopPolling();
+  STATE.pollTimer = setInterval(async () => {
+    try {
+      const detail = await apiJson(`/api/runs/${runId}`);
+      if (detail.status === "running" || detail.status === "queued") {
+        renderProgress(detail);
+      } else {
+        stopPolling();
+        STATE.selectedRunDetail = detail;
+        renderResult(detail);
+        showView("result");
+        document.getElementById("btnStart").disabled = !STATE.uploadedRunId;
+        await refreshRuns();
+        if (detail.status === "completed") showToast("论文降 AI 与检测已完成！");
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }, 1500);
+}
+
+function stopPolling() {
+  if (STATE.pollTimer) {
+    clearInterval(STATE.pollTimer);
+    STATE.pollTimer = null;
+  }
+}
+
+function renderProgress(meta) {
+  const pct = Number(meta.percent || 5);
+  document.getElementById("progTitle").textContent = `正在处理：${meta.filename}`;
+  document.getElementById("progStage").textContent = meta.stage || "处理中…";
+  document.getElementById("progFill").style.width = `${Math.max(4, Math.min(100, pct))}%`;
+  document.getElementById("progPercent").textContent = `${pct}%`;
+
+  const stepThresholds = [14, 32, 48, 76, 92];
+  document.querySelectorAll("#stepper .stepper-node").forEach((node, idx) => {
+    const cur = stepThresholds[idx];
+    const next = stepThresholds[idx + 1] ?? 100;
+    node.classList.remove("done", "active");
+    if (pct >= next) node.classList.add("done");
+    else if (pct >= cur || (idx === 0 && pct > 0)) node.classList.add("active");
+  });
+
+  const logs = (meta.logs || []).join("\n") || "等待引擎日志…";
+  const box = document.getElementById("progLogs");
+  box.textContent = logs;
+  box.scrollTop = box.scrollHeight;
+}
+
+// Runs history
+async function refreshRuns() {
+  try {
+    const data = await apiJson("/api/runs");
+    const list = document.getElementById("historyList");
+    const runs = data.runs || [];
+    if (!runs.length) {
+      list.innerHTML = `<div class="card-hint" style="text-align:center;padding:18px 0;">暂无记录，上传论文后即会显示在此</div>`;
+      return;
+    }
+    list.innerHTML = runs.map((r) => {
+      const p = r.summary_preview;
+      let dotCls = "dot";
+      let badgeTxt = r.status;
+      if (r.status === "completed") {
+        dotCls = "dot ok";
+        if (p && p.zhuque_final_ai_pct !== null && p.zhuque_final_ai_pct !== undefined) {
+          badgeTxt = `朱雀 ${p.zhuque_orig_ai_pct.toFixed(1)}% → ${p.zhuque_final_ai_pct.toFixed(1)}%`;
+        } else if (p && p.final_v5_mean !== null && p.final_v5_mean !== undefined) {
+          badgeTxt = `V5 ${p.orig_v5_mean.toFixed(2)} → ${p.final_v5_mean.toFixed(2)}`;
+        } else {
+          badgeTxt = "已完成";
+        }
+      } else if (r.status === "running") {
+        dotCls = "dot pulse";
+        badgeTxt = `运行中 ${r.percent}%`;
+      } else if (r.status === "failed") {
+        dotCls = "dot bad";
+        badgeTxt = "失败";
+      } else if (r.status === "uploaded") {
+        dotCls = "dot warn";
+        badgeTxt = "待启动";
+      } else if (r.status === "cancelled") {
+        badgeTxt = "已取消";
+      }
+      const isAct = r.run_id === STATE.selectedRunId ? "active" : "";
+      return `
+        <div class="history-item ${isAct}" onclick="selectRun('${escHtml(r.run_id)}')">
+          <span class="${dotCls}"></span>
+          <div class="history-main">
+            <div class="history-name" title="${escHtml(r.filename)}">${escHtml(r.filename)}</div>
+            <div class="history-meta">
+              <span>${escHtml(badgeTxt)}</span>
+              <span>·</span>
+              <span>${escHtml((r.created_at || "").slice(5, 16).replace("T", " "))}</span>
+            </div>
+          </div>
+          ${r.status !== "running" ? `<button class="history-del" title="删除记录" onclick="event.stopPropagation(); deleteRun('${escHtml(r.run_id)}')">✕</button>` : ""}
+        </div>`;
+    }).join("");
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function selectRun(runId) {
+  stopPolling();
+  STATE.selectedRunId = runId;
+  await refreshRuns();
+  try {
+    const detail = await apiJson(`/api/runs/${runId}`);
+    STATE.selectedRunDetail = detail;
+    if (detail.status === "running" || detail.status === "queued") {
+      renderProgress(detail);
+      showView("progress");
+      startPolling(runId);
+    } else if (detail.status === "uploaded") {
+      STATE.uploadedRunId = detail.run_id;
+      STATE.uploadedFilename = detail.filename;
+      document.getElementById("fileChipName").textContent = detail.filename;
+      document.getElementById("fileChipMeta").textContent = `${(detail.size_bytes / 1024).toFixed(1)} KB · 已选中`;
+      document.getElementById("fileChip").classList.add("visible");
+      document.getElementById("btnStart").disabled = false;
+      document.getElementById("btnStandaloneZq").disabled = false;
+      showView("welcome");
+    } else {
+      renderResult(detail);
+      showView("result");
+    }
+  } catch (err) {
+    showToast(`加载任务失败：${err.message}`);
+  }
+}
+
+async function deleteRun(runId) {
+  if (!confirm("确定删除该条处理记录及导出文件吗？")) return;
+  try {
+    await apiJson(`/api/runs/${runId}`, { method: "DELETE" });
+    if (STATE.selectedRunId === runId) {
+      STATE.selectedRunId = null;
+      STATE.selectedRunDetail = null;
+      showView("welcome");
+    }
+    if (STATE.uploadedRunId === runId) clearUploadedFile();
+    await refreshRuns();
+    showToast("已删除记录");
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+// Render completed / failed result dashboard
+function renderResult(detail) {
+  const errBox = document.getElementById("resErrorBox");
+  if (detail.status !== "completed") {
+    errBox.classList.remove("hidden");
+    document.getElementById("resStatusBadge").textContent = detail.status;
+    document.getElementById("resErrorMsg").textContent = detail.error || detail.stage || "处理未完成";
+  } else {
+    errBox.classList.add("hidden");
+  }
+
+  document.getElementById("resFileBadge").textContent = detail.filename;
+  const qa = detail.qa;
+  const sum = qa?.summary;
+
+  // Downloads
+  const rid = detail.run_id;
+  const dl = detail.downloads || {};
+  const setLink = (id, url, ok) => {
+    const el = document.getElementById(id);
+    el.href = ok ? url : "#";
+    el.classList.toggle("hidden", !ok);
+  };
+  setLink("dlDocx", `/api/runs/${rid}/download/docx`, dl.docx);
+  setLink("openHtml", `/api/runs/${rid}/preview-html`, dl.html);
+  setLink("dlHtml", `/api/runs/${rid}/download/html`, dl.html);
+  setLink("dlJson", `/api/runs/${rid}/download/json`, dl.json);
+
+  // Zhuque Hero
+  const zqBody = document.getElementById("resZhuqueBody");
+  const zq = sum?.zhuque_eval;
+  if (zq && zq.whole_doc) {
+    const wd = zq.whole_doc;
+    const o = wd.orig;
+    const f = wd.final;
+    const drop = o.ai_pct - f.ai_pct;
+    const per = zq.per_paragraph_summary;
+    const perLine = per
+      ? `逐段通过率(&lt;0.5)：${(per.orig_pass_rate * 100).toFixed(1)}% → ${(per.final_pass_rate * 100).toFixed(1)}%（均值 ${per.orig_mean_conf.toFixed(3)} → ${per.final_mean_conf.toFixed(3)}）`
+      : `明确 AI ${f.definite_ai_pct.toFixed(1)}% · 疑似 AI ${f.suspected_ai_pct.toFixed(1)}%`;
+
+    const billedToks = zq.usage?.session_billed_tokens ?? zq.usage?.used_tokens ?? 0;
+    const ref = zq.refinement;
+    let trajHtml = "";
+    if (ref && ref.triggered) {
+      const steps = [`<span>原稿 ${o.ai_pct.toFixed(1)}%</span>`];
+      for (const h of (ref.history || [])) {
+        if (h.round === 0) {
+          steps.push(`<span>→</span><span>初轮 ${Number(h.ai_pct).toFixed(1)}%</span>`);
+        } else if (h.accepted) {
+          steps.push(`<span>→</span><span>朱雀闭环第 ${h.round} 轮 ${Number(h.ai_pct).toFixed(1)}%</span>`);
+        } else if (h.rolled_back) {
+          steps.push(`<span>→</span><span style="color:var(--warn);">第 ${h.round} 轮未降已安全回滚</span>`);
+        }
+      }
+      const refCnt = (ref.refined_para_indices || []).length;
+      const stopBadge = ref.stop_reason === "target_reached"
+        ? `<span class="badge badge-ok">✓ 已达标 ≤${Number(ref.target_ai_pct || 30).toFixed(0)}%（靶向精修 ${refCnt} 段）</span>`
+        : (ref.stop_reason === "monotonic_rollback"
+          ? `<span class="badge badge-warn">单调防反弹已锁定最优版（精修 ${refCnt} 段）</span>`
+          : `<span class="badge badge-rose">已执行 ${ref.rounds_executed} 轮闭环（精修 ${refCnt} 段）</span>`);
+      trajHtml = `
+        <div class="zq-traj">
+          <div class="zq-traj-steps">🌸 朱雀报告闭环精修轨迹：${steps.join(" ")}</div>
+          ${stopBadge}
+        </div>`;
+    } else if (ref && ref.enabled && ref.stop_reason === "already_below_target") {
+      trajHtml = `
+        <div class="zq-traj">
+          <div>🌸 首轮已低于目标阈值 ≤${Number(ref.target_ai_pct || 30).toFixed(0)}%，无需额外返工</div>
+          <span class="badge badge-ok">一次达标</span>
+        </div>`;
+    }
+
+    zqBody.innerHTML = `
+      <div class="zhuque-metrics">
+        <div class="zq-tile">
+          <div class="zq-label">整篇朱雀 AIGC 占比（原稿 → 降后）</div>
+          <div class="zq-val ${f.ai_pct <= 30 ? 'good' : 'rose'}">
+            <span>${o.ai_pct.toFixed(1)}% → ${f.ai_pct.toFixed(1)}%</span>
+            <span class="badge ${drop >= 0 ? 'badge-ok' : 'badge-warn'}">${drop >= 0 ? '↓' : '↑'} ${Math.abs(drop).toFixed(1)}%</span>
+          </div>
+          <div class="zq-sub">${perLine}</div>
+        </div>
+        <div class="zq-tile">
+          <div class="zq-label">官方判定人工特征占比</div>
+          <div class="zq-val good">${o.human_pct.toFixed(1)}% → ${f.human_pct.toFixed(1)}%</div>
+          <div class="zq-sub">腾讯朱雀 is_merge=true 整篇口径</div>
+        </div>
+        <div class="zq-tile">
+          <div class="zq-label">整篇 AI 置信度（越低越自然）</div>
+          <div class="zq-val">${o.confidence.toFixed(4)} → ${f.confidence.toFixed(4)}</div>
+          <div class="zq-sub">本次朱雀实耗 ${billedToks.toLocaleString()} tokens</div>
+        </div>
+      </div>
+      ${trajHtml}
+      ${zq.error ? `<div class="card-hint" style="margin-top:10px;color:var(--warn);">提示：${escHtml(zq.error)}</div>` : ""}`;
+  } else {
+    const notice = zq?.error || zq?.message || "本次未执行腾讯朱雀检测。配置您的朱雀 API Key 后，可点击右上角随时获取官方前后对照。";
+    zqBody.innerHTML = `
+      <div class="zq-notice">
+        <div>${escHtml(notice)}</div>
+        <div class="action-group">
+          <button class="btn btn-ghost btn-sm" onclick="openSettingsModal()">配置朱雀 Key</button>
+          <button class="btn btn-primary btn-sm" onclick="rerunZhuqueOnSelected()">立即检测 AIGC 率</button>
+        </div>
+      </div>`;
+  }
+
+  // Local KPIs
+  const kpiGrid = document.getElementById("resKpiGrid");
+  if (sum) {
+    const factRate = sum.output_fact_accuracy_rate ?? sum.fact_audit_pass_rate ?? 1.0;
+    kpiGrid.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-lbl">本地 V5 单段均值</div>
+        <div class="kpi-num">${sum.orig_v5_mean.toFixed(3)} → ${sum.final_v5_mean.toFixed(3)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">两段滑窗 V5 均值</div>
+        <div class="kpi-num">${sum.orig_2para_win_mean.toFixed(3)} → ${sum.final_2para_win_mean.toFixed(3)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">刚性数据 / 终稿事实准确</div>
+        <div class="kpi-num">${(sum.rigid_ok_rate * 100).toFixed(1)}% / ${(factRate * 100).toFixed(1)}%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">BGE 语义 / 排版泄露</div>
+        <div class="kpi-num">${sum.mean_bge_sim.toFixed(3)} / ${sum.ascii_cjk_punc_leaks}</div>
+      </div>`;
+  } else {
+    kpiGrid.innerHTML = "";
+  }
+
+  renderDiffList();
+}
+
+async function rerunZhuqueOnSelected() {
+  if (!STATE.selectedRunId) return;
+  const btn = document.getElementById("btnRerunZq");
+  const mode = document.getElementById("selRerunZqMode").value;
+  btn.disabled = true;
+  btn.textContent = "正在调用朱雀…";
+  try {
+    const detail = await apiJson(`/api/runs/${STATE.selectedRunId}/zhuque`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode,
+        zhuque_budget: Number(document.getElementById("inpZqBudget").value || 60000),
+      }),
+    });
+    STATE.selectedRunDetail = detail;
+    renderResult(detail);
+    await refreshRuns();
+    showToast("腾讯朱雀检测结果已更新");
+  } catch (err) {
+    showToast(`调用失败：${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "重新调用朱雀检测";
+  }
+}
+
+// Lightweight Chinese-friendly LCS Diff (word/char chunked for smooth rendering)
+function tokenizeForDiff(text) {
+  // Keep ASCII words/numbers intact, split CJK individually
+  return text.match(/[A-Za-z0-9_.\-%]+|\s+|./gu) || [];
+}
+
+function renderInlineDiffHtml(src, dst) {
+  if (src === dst) return escHtml(dst);
+  const a = tokenizeForDiff(src);
+  const b = tokenizeForDiff(dst);
+  if (a.length * b.length > 260000) {
+    // Fallback for extremely long paragraphs so UI stays instant
+    return `<del>${escHtml(src)}</del><br/><ins>${escHtml(dst)}</ins>`;
+  }
+  const n = a.length, m = b.length;
+  const dp = new Uint16Array((n + 1) * (m + 1));
+  const w = m + 1;
+  for (let i = n - 1; i >= 0; i--) {
+    const row = i * w, nextRow = (i + 1) * w;
+    for (let j = m - 1; j >= 0; j--) {
+      if (a[i] === b[j]) dp[row + j] = dp[nextRow + j + 1] + 1;
+      else dp[row + j] = dp[nextRow + j] >= dp[row + j + 1] ? dp[nextRow + j] : dp[row + j + 1];
+    }
+  }
+  const parts = [];
+  let i = 0, j = 0;
+  let delBuf = "", insBuf = "";
+  const flush = () => {
+    if (delBuf) { parts.push(`<del>${escHtml(delBuf)}</del>`); delBuf = ""; }
+    if (insBuf) { parts.push(`<ins>${escHtml(insBuf)}</ins>`); insBuf = ""; }
+  };
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      flush();
+      parts.push(escHtml(a[i]));
+      i++; j++;
+    } else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) {
+      delBuf += a[i++];
+    } else {
+      insBuf += b[j++];
+    }
+  }
+  while (i < n) delBuf += a[i++];
+  while (j < m) insBuf += b[j++];
+  flush();
+  return parts.join("");
+}
+
+function factBadgeInfo(st) {
+  const map = {
+    pass: ["badge-ok", "事实核验 PASS"],
+    repaired_v5: ["badge-ok", "V5 精修 PASS"],
+    rescued_v5: ["badge-ok", "高风险攻坚 PASS"],
+    washed_v5: ["badge-ok", "V5 洗指纹 PASS"],
+    zhuque_refined_v5: ["badge-ok", "朱雀靶向精修 PASS"],
+    kept_original: ["badge-muted", "原稿低风险保留"],
+    reverted_for_fact_safety: ["badge-warn", "事实安全回退原稿"],
+    tone_review: ["badge-warn", "语气轻度复核"],
+    fact_review: ["badge-bad", "建议人工复核"],
+    unverified_local: ["badge-muted", "纯本地确定性门禁"],
+  };
+  return map[st] || ["badge-muted", st || "已处理"];
+}
+
+function renderDiffList() {
+  const container = document.getElementById("diffList");
+  const paras = STATE.selectedRunDetail?.qa?.paragraphs || [];
+  if (!paras.length) {
+    container.innerHTML = `<div class="card-hint" style="text-align:center;padding:24px 0;">暂无可展示的段落数据</div>`;
+    return;
+  }
+  const q = (document.getElementById("diffSearch").value || "").trim().toLowerCase();
+  const filtered = paras.filter((r) => {
+    const changed = r.output !== r.source;
+    const isReview = ["fact_review", "tone_review", "reverted_for_fact_safety"].includes(r.fact_audit_status);
+    if (STATE.diffFilter === "rewritten" && !changed) return false;
+    if (STATE.diffFilter === "zqrefined" && !r.zhuque_refined_round && r.fact_audit_status !== "zhuque_refined_v5") return false;
+    if (STATE.diffFilter === "highrisk" && !r.high_risk_para) return false;
+    if (STATE.diffFilter === "review" && !isReview) return false;
+    if (q) {
+      const hay = `#${r.body_idx + 1} ${r.section || ""} ${r.source} ${r.output}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    container.innerHTML = `<div class="card-hint" style="text-align:center;padding:24px 0;">当前筛选条件下无匹配段落</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map((r) => {
+    const [fCls, fLbl] = factBadgeInfo(r.fact_audit_status);
+    const v5Cls = r.final_v5_prob < 0.35 ? "badge-ok" : (r.final_v5_prob < 0.55 ? "badge-warn" : "badge-bad");
+    const zqPill = (r.orig_zhuque_conf !== undefined && r.final_zhuque_conf !== undefined)
+      ? `<span class="badge ${r.final_zhuque_conf < 0.5 ? 'badge-ok' : 'badge-bad'}">朱雀 ${r.orig_zhuque_conf.toFixed(3)} → ${r.final_zhuque_conf.toFixed(3)}</span>`
+      : "";
+    const issueNote = (r.fact_audit_issue && r.fact_audit_issue !== "OK")
+      ? `<div class="card-hint" style="margin-bottom:8px;color:var(--warn);">复核说明：${escHtml(r.fact_audit_issue)}</div>`
+      : "";
+
+    const bodyHtml = STATE.diffViewMode === "inline"
+      ? `<div class="para-diff">${renderInlineDiffHtml(r.source, r.output)}</div>`
+      : `<div class="para-side">
+           <div class="side-box"><div class="side-box-lbl">原稿</div>${escHtml(r.source)}</div>
+           <div class="side-box" style="background:#fff;"><div class="side-box-lbl" style="color:var(--primary-deep);">Sinphony 降 AI 终稿</div>${escHtml(r.output)}</div>
+         </div>`;
+
+    return `
+      <article class="para-card">
+        <div class="para-head">
+          <div class="para-tags">
+            <span class="badge badge-rose">#${String(r.body_idx + 1).padStart(2, "0")}</span>
+            <span class="badge badge-muted">${escHtml(r.section || "正文")}</span>
+            <span class="badge ${v5Cls}">V5 ${r.orig_v5_prob.toFixed(3)} → ${r.final_v5_prob.toFixed(3)}</span>
+            ${zqPill}
+            <span class="badge ${fCls}">${escHtml(fLbl)}</span>
+          </div>
+          <span class="card-hint">BGE ${Number(r.bge_sim || 0).toFixed(3)} · ${escHtml(r.selected_strategy || "")}</span>
+        </div>
+        ${issueNote}
+        ${bodyHtml}
+      </article>`;
+  }).join("");
+}
+
+// Boot
+(async function init() {
+  await refreshStatus();
+  await refreshRuns();
+  const qp = new URLSearchParams(window.location.search);
+  const targetRun = qp.get("run");
+  if (targetRun) {
+    await selectRun(targetRun);
+  } else if (STATE.status?.active_run_id) {
+    await selectRun(STATE.status.active_run_id);
+  }
+  if (qp.get("modal") === "settings") {
+    openSettingsModal();
+  }
+})();
+</script>
+</body>
+</html>

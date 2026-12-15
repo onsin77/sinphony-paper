@@ -1,0 +1,30 @@
+# Local secrets (NEVER commit!)
+.env
+.env.*
+!.env.example
+
+# Python environments & caches
+.cache/
+.venv/
+.pytest_cache/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Local model weights, runtime uploads, exports, reports & API caches (distribute weights via GitHub Releases)
+checkpoints/
+data/
+dist/
+exports/
+reports/
+runs/
+uploads/
+user_data/
+*.zip
+*.gguf
+*.safetensors
+
+# Private working documents
+USER_ACTION_CHECKLIST.md
+维普学术论文降AIGC率模型训练可落地方案_5070_8GB_修订落地版.docx
