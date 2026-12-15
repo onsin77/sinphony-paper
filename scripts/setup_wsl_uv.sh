@@ -2,7 +2,8 @@
 # WSL2 (Ubuntu) + RTX 5070 Blackwell (sm_120) 环境安装与 Unsloth 加速配置脚本
 set -euo pipefail
 
-PROJECT_ROOT="${1:-/mnt/d/fornow/aigc}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="${1:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 cd "$PROJECT_ROOT"
 
 export UV_CACHE_DIR="$PROJECT_ROOT/.cache/uv"
