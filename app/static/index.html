@@ -12,13 +12,14 @@
       --card-tint: #fff6f9;
       --border: #f5dce5;
       --border-strong: #ecc2d2;
-      --primary: #e3658e;
-      --primary-hover: #cf517b;
+      --primary: #c93b6b;
+      --primary-accent: #e3658e;
+      --primary-hover: #b22d5b;
       --primary-soft: #ffedf3;
       --primary-deep: #9d3559;
       --ink: #2c2025;
-      --ink-secondary: #6e5861;
-      --ink-muted: #9f8791;
+      --ink-secondary: #5c4750;
+      --ink-muted: #6f5963;
       --ok: #1f8a68;
       --ok-bg: #ebfaf4;
       --ok-border: #bfead8;
@@ -991,7 +992,9 @@
 
     .modal {
       width: 100%;
-      max-width: 520px;
+      max-width: 540px;
+      max-height: 90vh;
+      overflow-y: auto;
       background: #fff;
       border: 1px solid var(--border-strong);
       border-radius: 22px;
@@ -1029,6 +1032,7 @@
 
     .key-row {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       align-items: center;
       margin-top: 8px;
@@ -1079,13 +1083,13 @@
         </svg>
       </div>
       <div>
-        <div class="brand-title">Sinphony Paper <span class="badge badge-rose" style="margin-left:6px;vertical-align:middle;">v1.4</span></div>
-        <div class="brand-sub">学术论文无反弹降 AIGC · DeepSeek × 本地 V5 洗指纹 × 腾讯朱雀闭环靶向精修</div>
+        <div class="brand-title">Sinphony Paper <span class="badge badge-rose" style="margin-left:6px;vertical-align:middle;">v1.6</span></div>
+        <div class="brand-sub">学术论文无反弹降 AIGC · DeepSeek × 本地 V6.4 洗指纹 × 腾讯朱雀闭环靶向精修</div>
       </div>
     </div>
 
     <div class="topbar-right">
-      <div class="status-pill" id="pillModel" title="本地 V5 模型权重状态">
+      <div class="status-pill" id="pillModel" title="本地 V6.4 / V5 模型权重状态">
         <span class="dot" id="dotModel"></span>
         <span id="txtModel">检测模型中…</span>
       </div>
@@ -1120,7 +1124,7 @@
         </div>
 
         <input type="file" id="fileInput" accept=".docx,.pdf" class="hidden" />
-        <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="点击或拖拽上传论文（支持 .docx 或 .pdf）" onclick="document.getElementById('fileInput').click()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('fileInput').click();}">
           <div class="dropzone-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1140,44 +1144,44 @@
         </div>
 
         <div class="field">
-          <div class="field-label"><span>降 AI 强度</span><span class="card-hint" id="modeHint">深度无反弹</span></div>
-          <div class="seg" data-group="mode">
-            <button type="button" data-val="deep" class="active">深度 deep</button>
-            <button type="button" data-val="balanced">均衡 balanced</button>
-            <button type="button" data-val="conservative">保守保真</button>
+          <div class="field-label"><span>降 AI 强度</span><span class="card-hint" id="modeHint">深度改写</span></div>
+          <div class="seg" data-group="mode" role="group" aria-label="降 AI 强度">
+            <button type="button" data-val="deep" class="active" aria-pressed="true">深度 deep</button>
+            <button type="button" data-val="balanced" aria-pressed="false">均衡 balanced</button>
+            <button type="button" data-val="conservative" aria-pressed="false">保守保真</button>
           </div>
         </div>
 
         <div class="field">
           <div class="field-label"><span>核心改写引擎</span><span class="card-hint" id="engineHint">多源重构 + 本地洗指纹</span></div>
-          <div class="seg" data-group="engine">
-            <button type="button" data-val="cascade" class="active">级联推荐</button>
-            <button type="button" data-val="local">纯本地离线</button>
-            <button type="button" data-val="api">纯 API</button>
+          <div class="seg" data-group="engine" role="group" aria-label="核心改写引擎">
+            <button type="button" data-val="cascade" class="active" aria-pressed="true">级联推荐</button>
+            <button type="button" data-val="local" aria-pressed="false">纯本地离线</button>
+            <button type="button" data-val="api" aria-pressed="false">纯 API</button>
           </div>
         </div>
 
         <div class="field">
           <div class="field-label"><span>腾讯朱雀 API 复检</span><span class="card-hint">自动返回降 AI 前后对照</span></div>
-          <div class="seg" data-group="zhuque_eval">
-            <button type="button" data-val="merge" class="active">整篇对比</button>
-            <button type="button" data-val="full">整篇 + 逐段</button>
-            <button type="button" data-val="off">暂不检测</button>
+          <div class="seg" data-group="zhuque_eval" role="group" aria-label="腾讯朱雀 API 复检">
+            <button type="button" data-val="merge" class="active" aria-pressed="true">整篇对比</button>
+            <button type="button" data-val="full" aria-pressed="false">整篇 + 逐段</button>
+            <button type="button" data-val="off" aria-pressed="false">暂不检测</button>
           </div>
           <div class="seg-desc" id="zqModeDesc">推荐：整篇合并检测（原稿 + 终稿仅调用 2 次朱雀 API，省额度且贴近整篇提交口径）。</div>
 
           <div class="zq-loop-box" id="zqLoopBox">
-            <label class="toggle-row" style="margin-top:0;font-weight:600;color:var(--primary-deep);">
+            <label class="toggle-row" for="chkZqAutoLoop" style="margin-top:0;font-weight:600;color:var(--primary-deep);">
               <span>整篇超标自动按朱雀标红靶向再降</span>
               <input type="checkbox" id="chkZqAutoLoop" checked onchange="syncZqLoopInputs()" />
             </label>
             <div class="zq-loop-params" id="zqLoopParams">
               <div>
-                <div class="card-hint" style="margin-bottom:4px;">目标阈值（≤ %）</div>
+                <label for="inpZqTargetPct" class="card-hint" style="display:block;margin-bottom:4px;">目标阈值（≤ %）</label>
                 <input type="number" id="inpZqTargetPct" class="input-text" style="padding:6px 10px;font-size:12.5px;" value="30" min="5" max="80" step="5" />
               </div>
               <div>
-                <div class="card-hint" style="margin-bottom:4px;">最多返工轮次</div>
+                <label for="selZqMaxRounds" class="card-hint" style="display:block;margin-bottom:4px;">最多返工轮次</label>
                 <select id="selZqMaxRounds" class="input-text" style="padding:6px 10px;font-size:12.5px;">
                   <option value="1">1 轮（省额度）</option>
                   <option value="2" selected>2 轮（推荐）</option>
@@ -1190,12 +1194,20 @@
 
         <details class="advanced">
           <summary><span>高级参数（事实核查 & 预算上限）</span><span>▾</span></summary>
-          <label class="toggle-row">
+          <label class="toggle-row" for="chkFactCheck">
             <span>启用 DeepSeek 严格数据核查（防数值错位）</span>
             <input type="checkbox" id="chkFactCheck" checked />
           </label>
           <div class="field" style="margin-top:10px;">
-            <div class="field-label"><span>朱雀单次 Token 预算上限</span></div>
+            <div class="field-label"><label for="selLocalBackend">本地 Qwen3-4B 推理后端</label><span class="card-hint" id="backendHint">自动优选 GGUF</span></div>
+            <select id="selLocalBackend" class="input-text" style="padding:7px 10px;font-size:12.5px;">
+              <option value="auto" selected>自动（优先 llama.cpp GGUF 极速加速）</option>
+              <option value="llama_cpp">强制 llama.cpp GGUF（Q8_0/Q6_K）</option>
+              <option value="transformers">Transformers NF4 + LoRA（基线）</option>
+            </select>
+          </div>
+          <div class="field" style="margin-top:10px;">
+            <div class="field-label"><label for="inpZqBudget">朱雀单次 Token 预算上限</label></div>
             <input type="number" id="inpZqBudget" class="input-text" value="60000" min="2000" max="500000" step="2000" />
           </div>
         </details>
@@ -1218,6 +1230,7 @@
         <div class="history-list" id="historyList">
           <div class="card-hint" style="text-align:center;padding:18px 0;">暂无记录，上传论文后即会显示在此</div>
         </div>
+        <button class="btn btn-ghost btn-block btn-sm hidden" id="btnLoadMoreRuns" style="margin-top:8px;" onclick="loadMoreRuns()">加载更多记录</button>
       </section>
     </div>
 
@@ -1225,10 +1238,10 @@
     <div class="stack" id="rightPane">
       <!-- 1. Welcome State -->
       <section class="card welcome-card" id="viewWelcome">
-        <div class="welcome-badge">🌸 Sinphony Paper v1.4 · Zhuque Closed-Loop V5</div>
+        <div class="welcome-badge">🌸 Sinphony Paper v1.6 · V6.4-ckpt50 + Zhuque Closed-Loop</div>
         <h2>让学术论文回归自然人声，而非模板腔</h2>
         <p>
-          集成 <strong>DeepSeek 多源重构</strong>、<strong>本地 Qwen3-4B V5 净版洗指纹</strong>、<strong>刚性数据/公式原子锁</strong> 与 <strong>腾讯朱雀官方检测</strong>。全链路坚持零标点作弊、零数据篡改、零反弹。
+          集成 <strong>DeepSeek 多源重构</strong>、<strong>本地 Qwen3-4B V6.4 洗指纹</strong>、<strong>刚性数据/引文校验</strong> 与 <strong>腾讯朱雀官方检测</strong>。全链路坚持零标点作弊、事实核验与高保真学术改写。
         </p>
 
         <div class="step-grid">
@@ -1274,14 +1287,14 @@
           <button class="btn btn-danger btn-sm" id="btnCancel" onclick="cancelActiveRun()">取消任务</button>
         </div>
 
-        <div class="progress-bar-track">
+        <div class="progress-bar-track" id="progTrack" role="progressbar" aria-label="论文降 AI 处理进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="progress-bar-fill" id="progFill"></div>
         </div>
 
         <div class="stepper" id="stepper">
           <div class="stepper-node" data-step="1">1. 风险扫描</div>
           <div class="stepper-node" data-step="2">2. 语义重构</div>
-          <div class="stepper-node" data-step="3">3. V5 洗指纹</div>
+          <div class="stepper-node" data-step="3">3. 本地洗指纹</div>
           <div class="stepper-node" data-step="4">4. 事实核验</div>
           <div class="stepper-node" data-step="5">5. 朱雀复检</div>
         </div>
@@ -1325,12 +1338,12 @@
         <section class="card" style="padding:16px 20px;">
           <div class="action-bar">
             <div class="action-group">
-              <a class="btn btn-primary" id="dlDocx" href="#" download>⬇ 下载降 AI 后 Word (.docx)</a>
-              <a class="btn btn-soft" id="openHtml" href="#" target="_blank" rel="noopener">在新标签查看完整 Diff</a>
+              <a class="btn btn-primary" id="dlDocx" href="#" download onclick="return handleProtectedLink(event, 'dlDocx', false)">⬇ 下载降 AI 后 Word (.docx)</a>
+              <a class="btn btn-soft" id="openHtml" href="#" target="_blank" rel="noopener" onclick="return handleProtectedLink(event, 'openHtml', true)">在新标签查看完整 Diff</a>
             </div>
             <div class="action-group">
-              <a class="btn btn-ghost btn-sm" id="dlHtml" href="#" download>下载 HTML 报告</a>
-              <a class="btn btn-ghost btn-sm" id="dlJson" href="#" download>下载 QA JSON</a>
+              <a class="btn btn-ghost btn-sm" id="dlHtml" href="#" download onclick="return handleProtectedLink(event, 'dlHtml', false)">下载 HTML 报告</a>
+              <a class="btn btn-ghost btn-sm" id="dlJson" href="#" download onclick="return handleProtectedLink(event, 'dlJson', false)">下载 QA JSON</a>
             </div>
           </div>
         </section>
@@ -1339,21 +1352,21 @@
         <section class="card">
           <div class="card-head">
             <h3 class="card-title">逐段红绿 Diff 与事实核验</h3>
-            <div class="action-group">
-              <button class="pill-btn active" id="btnViewInline" onclick="setDiffViewMode('inline')">行内红绿对比</button>
-              <button class="pill-btn" id="btnViewSide" onclick="setDiffViewMode('side')">左右对照</button>
+            <div class="action-group" role="group" aria-label="Diff 展示视图">
+              <button class="pill-btn active" id="btnViewInline" aria-pressed="true" onclick="setDiffViewMode('inline')">行内红绿对比</button>
+              <button class="pill-btn" id="btnViewSide" aria-pressed="false" onclick="setDiffViewMode('side')">左右对照</button>
             </div>
           </div>
 
           <div class="diff-toolbar">
-            <div class="filter-pills" id="diffFilters">
-              <button class="pill-btn active" data-filter="all">全部段落</button>
-              <button class="pill-btn" data-filter="rewritten">已改写</button>
-              <button class="pill-btn" data-filter="zqrefined">朱雀靶向精修</button>
-              <button class="pill-btn" data-filter="highrisk">高风险原稿</button>
-              <button class="pill-btn" data-filter="review">需复核</button>
+            <div class="filter-pills" id="diffFilters" role="group" aria-label="段落筛选">
+              <button class="pill-btn active" data-filter="all" aria-pressed="true">全部段落</button>
+              <button class="pill-btn" data-filter="rewritten" aria-pressed="false">已改写</button>
+              <button class="pill-btn" data-filter="zqrefined" aria-pressed="false">朱雀靶向精修</button>
+              <button class="pill-btn" data-filter="highrisk" aria-pressed="false">高风险原稿</button>
+              <button class="pill-btn" data-filter="review" aria-pressed="false">需复核</button>
             </div>
-            <input type="search" id="diffSearch" class="input-text" style="max-width:240px;padding:6px 12px;font-size:12.5px;" placeholder="搜索关键词或段落号…" oninput="renderDiffList()" />
+            <input type="search" id="diffSearch" aria-label="搜索关键词或段落号" class="input-text" style="max-width:240px;padding:6px 12px;font-size:12.5px;" placeholder="搜索关键词或段落号…" oninput="renderDiffList()" />
           </div>
 
           <div class="diff-list" id="diffList"></div>
@@ -1372,12 +1385,12 @@
     </div>
 
     <div class="modal-note">
-      所有密钥仅保存在本机 <code>.env</code> 文件中（已加入 <code>.gitignore</code>），绝不会上传或分享给任何第三方。留空表示保持原有配置不变。
+      密钥保存在本机 <code>.env</code>（已加入 <code>.gitignore</code>），仅用于由本机直连 DeepSeek / 腾讯朱雀官方接口，不经过任何第三方中转服务器。启用含 API 的模式时，论文正文段落将发送至对应官方接口处理，本地响应缓存在 <code>reports/*_cache.jsonl</code>，可随时点击下方清空。留空表示保持原配置不变。
     </div>
 
     <div class="key-block">
       <div class="field-label" style="margin-bottom:2px;">
-        <span>DeepSeek API Key（<code>DEEPSEEK_API_KEY</code>）</span>
+        <label for="inpDsKey">DeepSeek API Key（<code>DEEPSEEK_API_KEY</code>）</label>
         <span class="badge badge-muted" id="modalDsState">未配置</span>
       </div>
       <div class="card-hint">用于多源学术重构与严格数据事实核查（<a href="https://platform.deepseek.com" target="_blank" rel="noopener">platform.deepseek.com</a>）</div>
@@ -1391,7 +1404,7 @@
 
     <div class="key-block">
       <div class="field-label" style="margin-bottom:2px;">
-        <span>腾讯朱雀 API Key（<code>MAKERS_MODELS_KEY</code>）</span>
+        <label for="inpZqKey">腾讯朱雀 API Key（<code>MAKERS_MODELS_KEY</code>）</label>
         <span class="badge badge-muted" id="modalZqState">未配置</span>
       </div>
       <div class="card-hint">用于自动返回降 AI 前后官方 AIGC 率对照（腾讯朱雀大模型检测接口）</div>
@@ -1403,8 +1416,12 @@
       <div class="key-test-msg" id="msgZqTest"></div>
     </div>
 
-    <div class="action-bar" style="margin-top:18px;">
-      <button class="btn btn-ghost btn-sm" type="button" onclick="clearSavedKeys()">清空已保存密钥</button>
+    <div class="action-bar" style="margin-top:18px;flex-wrap:wrap;gap:8px;">
+      <div class="action-group">
+        <button class="btn btn-ghost btn-sm" type="button" onclick="clearSavedKeys()">清空密钥</button>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="clearLocalCaches(false)">清空响应缓存</button>
+        <button class="btn btn-ghost btn-sm" type="button" style="color:var(--bad);" onclick="clearLocalCaches(true)">清空全部数据</button>
+      </div>
       <div class="action-group">
         <button class="btn btn-ghost" type="button" onclick="closeSettingsModal()">取消</button>
         <button class="btn btn-primary" type="button" onclick="saveSettings()">保存到本机 .env</button>
@@ -1413,16 +1430,47 @@
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<!-- Remote Access Token Modal -->
+<div class="modal-backdrop" id="authModal" onclick="if(event.target===this) closeAuthModal()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" style="max-width:440px;">
+    <div class="modal-head">
+      <h3 id="authModalTitle">🔐 需要访问令牌（Auth Token）</h3>
+      <button class="btn btn-ghost btn-sm" type="button" onclick="closeAuthModal()">关闭</button>
+    </div>
+    <div class="modal-note">
+      当前服务启用了 <code>--auth-token</code> 保护。请输入启动终端中配置的访问令牌（仅缓存在当前浏览器标签页内存中，不会写入磁盘或出现在 URL 查询参数中）。
+    </div>
+    <div class="key-block">
+      <label for="inpAuthToken" class="field-label" style="margin-bottom:4px;">访问令牌</label>
+      <input type="password" id="inpAuthToken" class="input-text" placeholder="粘贴 --auth-token 值" autocomplete="off" onkeydown="if(event.key==='Enter') submitAuthToken()" />
+    </div>
+    <div class="action-bar" style="margin-top:14px;justify-content:flex-end;">
+      <button class="btn btn-primary" type="button" onclick="submitAuthToken()">确认并连接</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const STATE = {
   status: null,
+  authToken: "",
   uploadedRunId: null,
   uploadedFilename: "",
   selectedRunId: null,
   selectedRunDetail: null,
   pollTimer: null,
+  pollSessionId: 0,
+  pollInFlight: false,
+  pollAbort: null,
+  pollErrors: 0,
+  selectSeq: 0,
+  uploadSeq: 0,
+  uploadAbort: null,
+  runsLimit: 40,
+  runsHasMore: false,
+  lastFocusedBeforeModal: null,
   mode: "deep",
   engine: "cascade",
   zhuque_eval: "merge",
@@ -1431,13 +1479,13 @@ const STATE = {
 };
 
 const MODE_HINTS = {
-  deep: "深度无反弹（推荐）",
+  deep: "深度改写（推荐）",
   balanced: "均衡降 AI 与原句保留",
   conservative: "最小改动、极致保真",
 };
 const ENGINE_HINTS = {
-  cascade: "DeepSeek 多源重构 + 本地 V5 洗指纹",
-  local: "100% 本地 8GB 显卡离线零 API 费用",
+  cascade: "DeepSeek 多源重构 + 本地 V6.4 洗指纹",
+  local: "100% 本地 8GB 显卡改写（关闭事实核查即可完全离线零费用）",
   api: "纯 DeepSeek API + 本地裁判（轻量）",
 };
 const ZQ_HINTS = {
@@ -1445,6 +1493,19 @@ const ZQ_HINTS = {
   full: "整篇合并 + 每段单独调用腾讯朱雀，可查看逐段降幅（Token 消耗更高）。",
   off: "跳过自动朱雀检测；处理完成后仍可在结果页随时补测。",
 };
+
+function bootstrapTokenFromHash() {
+  try {
+    const hash = window.location.hash || "";
+    const m = hash.match(/(?:^#|&)token=([^&]+)/);
+    if (m && m[1]) {
+      STATE.authToken = decodeURIComponent(m[1]).trim();
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  } catch (err) {
+    console.warn("Token hash parse skipped:", err);
+  }
+}
 
 function showToast(msg) {
   const el = document.getElementById("toast");
@@ -1462,11 +1523,131 @@ function escHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-async function apiJson(url, opts = {}) {
-  const res = await fetch(url, opts);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+function openAuthModal() {
+  const modal = document.getElementById("authModal");
+  if (!modal.classList.contains("open")) {
+    STATE.lastFocusedBeforeModal = document.activeElement;
+    modal.classList.add("open");
+    const inp = document.getElementById("inpAuthToken");
+    inp.value = STATE.authToken || "";
+    inp.focus();
+  }
+}
+
+function closeAuthModal() {
+  document.getElementById("authModal").classList.remove("open");
+  if (STATE.lastFocusedBeforeModal && typeof STATE.lastFocusedBeforeModal.focus === "function") {
+    STATE.lastFocusedBeforeModal.focus();
+    STATE.lastFocusedBeforeModal = null;
+  }
+}
+
+async function submitAuthToken() {
+  const val = document.getElementById("inpAuthToken").value.trim();
+  if (!val) {
+    showToast("请输入有效的访问令牌");
+    return;
+  }
+  STATE.authToken = val;
+  closeAuthModal();
+  showToast("访问令牌已载入当前页面内存，正在重新连接…");
+  await refreshStatus();
+  await refreshRuns();
+}
+
+async function apiJson(url, opts = {}, timeoutMs = 45000) {
+  const controller = new AbortController();
+  const externalSignal = opts.signal;
+  let abortedByCaller = false;
+  let timedOut = false;
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      abortedByCaller = true;
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", () => {
+        abortedByCaller = true;
+        controller.abort();
+      }, { once: true });
+    }
+  }
+  const timer = timeoutMs > 0
+    ? setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs)
+    : null;
+  const headers = new Headers(opts.headers || {});
+  if (STATE.authToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${STATE.authToken}`);
+  }
+  try {
+    const res = await fetch(url, { ...opts, headers, signal: controller.signal });
+    const text = await res.text();
+    let data = {};
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { error: text.slice(0, 180) };
+      }
+    }
+    if (res.status === 401 && data.auth_required) {
+      openAuthModal();
+    }
+    if (!res.ok) {
+      const e = new Error(data.error || `HTTP ${res.status}`);
+      e.status = res.status;
+      throw e;
+    }
+    return data;
+  } catch (err) {
+    if (err.name === "AbortError") {
+      const e = new Error(abortedByCaller ? "请求已取消" : "请求超时");
+      e.aborted = abortedByCaller;
+      e.timedOut = timedOut;
+      throw e;
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function handleProtectedLink(event, linkId, openNewTab) {
+  const el = document.getElementById(linkId);
+  const rawUrl = el?.dataset?.apiUrl || el?.getAttribute("href") || "";
+  if (!rawUrl || rawUrl === "#") {
+    event.preventDefault();
+    return false;
+  }
+  if (!STATE.authToken && !STATE.status?.auth_enabled) {
+    return true;
+  }
+  event.preventDefault();
+  const rid = STATE.selectedRunId;
+  if (!rid) return false;
+  try {
+    const tk = await apiJson(`/api/runs/${rid}/download-ticket`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: rawUrl }),
+    });
+    const signedUrl = `${rawUrl}?ticket=${encodeURIComponent(tk.ticket)}`;
+    if (openNewTab) {
+      window.open(signedUrl, "_blank", "noopener");
+    } else {
+      const a = document.createElement("a");
+      a.href = signedUrl;
+      a.download = "";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  } catch (err) {
+    showToast(`获取下载授权失败：${err.message}`);
+  }
+  return false;
 }
 
 // Segmented controls wiring
@@ -1474,8 +1655,12 @@ document.querySelectorAll(".seg").forEach((seg) => {
   const group = seg.dataset.group;
   seg.querySelectorAll("button").forEach((btn) => {
     btn.addEventListener("click", () => {
-      seg.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+      seg.querySelectorAll("button").forEach((b) => {
+        b.classList.remove("active");
+        b.setAttribute("aria-pressed", "false");
+      });
       btn.classList.add("active");
+      btn.setAttribute("aria-pressed", "true");
       STATE[group] = btn.dataset.val;
       if (group === "mode") document.getElementById("modeHint").textContent = MODE_HINTS[STATE.mode];
       if (group === "engine") document.getElementById("engineHint").textContent = ENGINE_HINTS[STATE.engine];
@@ -1497,8 +1682,12 @@ function syncZqLoopInputs() {
 // Diff filters wiring
 document.querySelectorAll("#diffFilters button").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll("#diffFilters button").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll("#diffFilters button").forEach((b) => {
+      b.classList.remove("active");
+      b.setAttribute("aria-pressed", "false");
+    });
     btn.classList.add("active");
+    btn.setAttribute("aria-pressed", "true");
     STATE.diffFilter = btn.dataset.filter;
     renderDiffList();
   });
@@ -1506,8 +1695,12 @@ document.querySelectorAll("#diffFilters button").forEach((btn) => {
 
 function setDiffViewMode(mode) {
   STATE.diffViewMode = mode;
-  document.getElementById("btnViewInline").classList.toggle("active", mode === "inline");
-  document.getElementById("btnViewSide").classList.toggle("active", mode === "side");
+  const bIn = document.getElementById("btnViewInline");
+  const bSide = document.getElementById("btnViewSide");
+  bIn.classList.toggle("active", mode === "inline");
+  bSide.classList.toggle("active", mode === "side");
+  bIn.setAttribute("aria-pressed", mode === "inline" ? "true" : "false");
+  bSide.setAttribute("aria-pressed", mode === "side" ? "true" : "false");
   renderDiffList();
 }
 
@@ -1550,18 +1743,29 @@ async function handleFileUpload(file) {
     showToast("仅支持导入 .docx 或 .pdf 格式的论文");
     return;
   }
+  if (STATE.uploadAbort) {
+    STATE.uploadAbort.abort();
+    STATE.uploadAbort = null;
+  }
+  const ac = new AbortController();
+  STATE.uploadAbort = ac;
+  const seq = ++STATE.uploadSeq;
   try {
     showToast(`正在上传 ${file.name}…`);
-    const res = await fetch("/api/upload", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "X-Filename": encodeURIComponent(file.name),
+    const data = await apiJson(
+      "/api/upload",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Filename": encodeURIComponent(file.name),
+        },
+        body: file,
+        signal: ac.signal,
       },
-      body: file,
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "上传失败");
+      60000
+    );
+    if (seq !== STATE.uploadSeq) return;
 
     STATE.uploadedRunId = data.run_id;
     STATE.uploadedFilename = data.filename;
@@ -1573,7 +1777,9 @@ async function handleFileUpload(file) {
     showToast("论文已导入，可以开始自动降 AI");
     await refreshRuns();
   } catch (err) {
-    showToast(`上传失败：${err.message}`);
+    if (seq === STATE.uploadSeq && !err.aborted) showToast(`上传失败：${err.message}`);
+  } finally {
+    if (STATE.uploadAbort === ac) STATE.uploadAbort = null;
   }
 }
 
@@ -1593,15 +1799,28 @@ async function refreshStatus() {
 
     const dotModel = document.getElementById("dotModel");
     const txtModel = document.getElementById("txtModel");
+    const backendHint = document.getElementById("backendHint");
     if (st.models.all_ready) {
       dotModel.className = "dot ok";
-      txtModel.textContent = st.gpu.available ? `V5 就绪 · ${st.gpu.name.replace("NVIDIA GeForce ", "")}` : "V5 权重就绪";
+      const gpuLabel = st.gpu.available ? st.gpu.name.replace("NVIDIA GeForce ", "") : "CPU";
+      const tierLabel = st.models.model_tier === "v6.4-ckpt50" ? "V6.4" : "V5";
+      const accelTag = st.models.recommended_local_backend === "llama_cpp" ? `${tierLabel} GGUF` : `${tierLabel} 就绪`;
+      txtModel.textContent = `${accelTag} · ${gpuLabel}`;
     } else if (st.models.proxy_ready) {
       dotModel.className = "dot warn";
-      txtModel.textContent = "缺少本地 LoRA（可用 API 模式）";
+      txtModel.textContent = "缺少本地模型（可用 API 模式）";
     } else {
       dotModel.className = "dot bad";
-      txtModel.textContent = "未安装 V5 模型权重";
+      txtModel.textContent = "未安装本地模型权重";
+    }
+    if (backendHint) {
+      if (st.models.recommended_local_backend === "llama_cpp") {
+        backendHint.textContent = `已就绪 · ${st.models.gguf_selected || "GGUF"}`;
+      } else if (st.models.gguf_ready && !st.models.llama_server_ready) {
+        backendHint.textContent = "已发现 GGUF（缺少 llama-server，自动回退 NF4）";
+      } else {
+        backendHint.textContent = "默认回退 Transformers NF4";
+      }
     }
 
     document.getElementById("dotDs").className = "dot " + (st.keys.deepseek_configured ? "ok" : "warn");
@@ -1621,18 +1840,77 @@ async function refreshStatus() {
   }
 }
 
-// Settings modal
+// Settings modal with focus trap & focus restoration
 function openSettingsModal() {
+  STATE.lastFocusedBeforeModal = document.activeElement;
   document.getElementById("inpDsKey").value = "";
   document.getElementById("inpZqKey").value = "";
   document.getElementById("msgDsTest").textContent = "";
   document.getElementById("msgZqTest").textContent = "";
   document.getElementById("settingsModal").classList.add("open");
+  document.getElementById("inpDsKey").focus();
   refreshStatus();
 }
 
 function closeSettingsModal() {
   document.getElementById("settingsModal").classList.remove("open");
+  if (STATE.lastFocusedBeforeModal && typeof STATE.lastFocusedBeforeModal.focus === "function") {
+    STATE.lastFocusedBeforeModal.focus();
+    STATE.lastFocusedBeforeModal = null;
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  const openModal = document.querySelector(".modal-backdrop.open");
+  if (!openModal) return;
+  if (e.key === "Escape") {
+    if (openModal.id === "settingsModal") closeSettingsModal();
+    else if (openModal.id === "authModal") closeAuthModal();
+    return;
+  }
+  if (e.key === "Tab") {
+    const focusables = Array.from(
+      openModal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')
+    );
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+});
+
+async function clearLocalCaches(purgeAll = false) {
+  const msg = purgeAll
+    ? "确定清空全部本地响应缓存、阶段断点缓存以及所有非运行中的历史任务与导出文件吗？此操作不可恢复！"
+    : "确定清空本机 reports/ 中的 DeepSeek 与朱雀响应缓存吗？（不影响已有历史任务导出文件）";
+  if (!confirm(msg)) return;
+  try {
+    const res = await apiJson("/api/cache/clear", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ purge_stage_caches: purgeAll, purge_runs: purgeAll }),
+    });
+    const cnt = (res.removed || []).length;
+    const runsRemoved = Number(res.removed_runs || 0);
+    if (purgeAll) {
+      STATE.selectedRunId = null;
+      STATE.selectedRunDetail = null;
+      clearUploadedFile();
+      showView("welcome");
+      await refreshRuns();
+      showToast(`已清空 ${cnt} 个响应缓存与 ${runsRemoved} 条历史任务数据`);
+    } else {
+      showToast(cnt > 0 ? `已清空 ${cnt} 个本地响应缓存文件` : "当前没有待清理的本地缓存文件");
+    }
+  } catch (err) {
+    showToast(`清理失败：${err.message}`);
+  }
 }
 
 function togglePw(id) {
@@ -1717,6 +1995,7 @@ async function startDeaigc() {
         run_id: STATE.uploadedRunId,
         mode: STATE.mode,
         engine: STATE.engine,
+        local_backend: document.getElementById("selLocalBackend")?.value || "auto",
         fact_check: document.getElementById("chkFactCheck").checked,
         zhuque_eval: STATE.zhuque_eval,
         zhuque_budget: Number(document.getElementById("inpZqBudget").value || 60000),
@@ -1735,20 +2014,44 @@ async function startDeaigc() {
   }
 }
 
+async function pollZhuqueJob(taskId, onTick) {
+  let elapsed = 0;
+  while (true) {
+    await new Promise((r) => setTimeout(r, 1500));
+    elapsed += 1.5;
+    try {
+      const job = await apiJson(`/api/zhuque-jobs/${taskId}`, {}, 20000);
+      if (job.status === "completed") return job.result;
+      if (job.status === "failed") throw new Error(job.error || "朱雀后台检测失败");
+      if (onTick) onTick(`后台检测中（已用 ${Math.round(elapsed)}s）…`);
+    } catch (err) {
+      if (err.timedOut) {
+        if (onTick) onTick(`仍在后台执行（已用 ${Math.round(elapsed)}s），继续等待…`);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 async function runStandaloneZhuque() {
   if (!STATE.uploadedRunId) return;
   const btn = document.getElementById("btnStandaloneZq");
   btn.disabled = true;
-  btn.textContent = "正在调用腾讯朱雀检测…";
+  btn.textContent = "已提交后台朱雀检测…";
   try {
-    const data = await apiJson(`/api/runs/${STATE.uploadedRunId}/zhuque`, {
+    const job = await apiJson(`/api/runs/${STATE.uploadedRunId}/zhuque`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         mode: "merge",
+        async: true,
         zhuque_budget: Number(document.getElementById("inpZqBudget").value || 60000),
       }),
-    });
+    }, 20000);
+    const data = job.task_id
+      ? await pollZhuqueJob(job.task_id, (txt) => { btn.textContent = txt; })
+      : job;
     document.getElementById("stZqFilename").textContent = `${data.filename}（${data.n_paras} 段正文）`;
     const zq = data.zhuque_eval || {};
     const wd = zq.whole_doc;
@@ -1790,22 +2093,44 @@ async function runStandaloneZhuque() {
 
 async function cancelActiveRun() {
   if (!STATE.selectedRunId) return;
+  const btn = document.getElementById("btnCancel");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "正在取消…";
+  }
   try {
-    await apiJson(`/api/runs/${STATE.selectedRunId}/cancel`, { method: "POST" });
+    await apiJson(`/api/runs/${STATE.selectedRunId}/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
     showToast("已发送取消指令");
     await selectRun(STATE.selectedRunId);
     await refreshRuns();
   } catch (err) {
     showToast(`取消失败：${err.message}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "取消任务";
+    }
   }
 }
 
 function startPolling(runId) {
   stopPolling();
+  const sessionId = ++STATE.pollSessionId;
+  STATE.pollErrors = 0;
   STATE.pollTimer = setInterval(async () => {
+    if (STATE.pollSessionId !== sessionId || STATE.pollInFlight) return;
+    STATE.pollInFlight = true;
+    const ac = new AbortController();
+    STATE.pollAbort = ac;
     try {
-      const detail = await apiJson(`/api/runs/${runId}`);
-      if (detail.status === "running" || detail.status === "queued") {
+      const detail = await apiJson(`/api/runs/${runId}`, { signal: ac.signal }, 15000);
+      if (STATE.pollSessionId !== sessionId || STATE.selectedRunId !== runId) return;
+      STATE.pollErrors = 0;
+      if (detail.status === "running" || detail.status === "queued" || detail.status === "launching") {
         renderProgress(detail);
       } else {
         stopPolling();
@@ -1814,26 +2139,44 @@ function startPolling(runId) {
         showView("result");
         document.getElementById("btnStart").disabled = !STATE.uploadedRunId;
         await refreshRuns();
-        if (detail.status === "completed") showToast("论文降 AI 与检测已完成！");
+        if (detail.status === "completed") showToast(detail.stage || "论文降 AI 与检测已完成！");
       }
     } catch (err) {
+      if (STATE.pollSessionId === sessionId && STATE.selectedRunId === runId && !err.aborted) {
+        STATE.pollErrors += 1;
+        if (STATE.pollErrors === 3) showToast("与本地服务连接异常或超时，请确认后台窗口未关闭");
+      }
       console.error(err);
+    } finally {
+      if (STATE.pollSessionId === sessionId) {
+        STATE.pollInFlight = false;
+        if (STATE.pollAbort === ac) STATE.pollAbort = null;
+      }
     }
   }, 1500);
 }
 
 function stopPolling() {
+  STATE.pollSessionId += 1;
   if (STATE.pollTimer) {
     clearInterval(STATE.pollTimer);
     STATE.pollTimer = null;
   }
+  if (STATE.pollAbort) {
+    STATE.pollAbort.abort();
+    STATE.pollAbort = null;
+  }
+  STATE.pollInFlight = false;
 }
 
 function renderProgress(meta) {
   const pct = Number(meta.percent || 5);
   document.getElementById("progTitle").textContent = `正在处理：${meta.filename}`;
   document.getElementById("progStage").textContent = meta.stage || "处理中…";
-  document.getElementById("progFill").style.width = `${Math.max(4, Math.min(100, pct))}%`;
+  const clampedPct = Math.max(4, Math.min(100, pct));
+  document.getElementById("progFill").style.width = `${clampedPct}%`;
+  const track = document.getElementById("progTrack");
+  if (track) track.setAttribute("aria-valuenow", String(Math.round(pct)));
   document.getElementById("progPercent").textContent = `${pct}%`;
 
   const stepThresholds = [14, 32, 48, 76, 92];
@@ -1851,12 +2194,20 @@ function renderProgress(meta) {
   box.scrollTop = box.scrollHeight;
 }
 
+async function loadMoreRuns() {
+  STATE.runsLimit += 40;
+  await refreshRuns();
+}
+
 // Runs history
 async function refreshRuns() {
   try {
-    const data = await apiJson("/api/runs");
+    const data = await apiJson(`/api/runs?offset=0&limit=${STATE.runsLimit}`);
     const list = document.getElementById("historyList");
     const runs = data.runs || [];
+    STATE.runsHasMore = Boolean(data.has_more);
+    const moreBtn = document.getElementById("btnLoadMoreRuns");
+    if (moreBtn) moreBtn.classList.toggle("hidden", !STATE.runsHasMore);
     if (!runs.length) {
       list.innerHTML = `<div class="card-hint" style="text-align:center;padding:18px 0;">暂无记录，上传论文后即会显示在此</div>`;
       return;
@@ -1874,7 +2225,7 @@ async function refreshRuns() {
         } else {
           badgeTxt = "已完成";
         }
-      } else if (r.status === "running") {
+      } else if (r.status === "running" || r.status === "launching") {
         dotCls = "dot pulse";
         badgeTxt = `运行中 ${r.percent}%`;
       } else if (r.status === "failed") {
@@ -1887,8 +2238,9 @@ async function refreshRuns() {
         badgeTxt = "已取消";
       }
       const isAct = r.run_id === STATE.selectedRunId ? "active" : "";
+      const ridEsc = escHtml(r.run_id);
       return `
-        <div class="history-item ${isAct}" onclick="selectRun('${escHtml(r.run_id)}')">
+        <div class="history-item ${isAct}" role="button" tabindex="0" aria-current="${isAct ? 'true' : 'false'}" onclick="selectRun('${ridEsc}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectRun('${ridEsc}');}">
           <span class="${dotCls}"></span>
           <div class="history-main">
             <div class="history-name" title="${escHtml(r.filename)}">${escHtml(r.filename)}</div>
@@ -1898,7 +2250,7 @@ async function refreshRuns() {
               <span>${escHtml((r.created_at || "").slice(5, 16).replace("T", " "))}</span>
             </div>
           </div>
-          ${r.status !== "running" ? `<button class="history-del" title="删除记录" onclick="event.stopPropagation(); deleteRun('${escHtml(r.run_id)}')">✕</button>` : ""}
+          ${r.status !== "running" && r.status !== "launching" ? `<button class="history-del" type="button" aria-label="删除记录 ${escHtml(r.filename)}" title="删除记录" onclick="event.stopPropagation(); deleteRun('${ridEsc}')">✕</button>` : ""}
         </div>`;
     }).join("");
   } catch (err) {
@@ -1907,11 +2259,13 @@ async function refreshRuns() {
 }
 
 async function selectRun(runId) {
+  const seq = ++STATE.selectSeq;
   stopPolling();
   STATE.selectedRunId = runId;
   await refreshRuns();
   try {
     const detail = await apiJson(`/api/runs/${runId}`);
+    if (seq !== STATE.selectSeq || STATE.selectedRunId !== runId) return;
     STATE.selectedRunDetail = detail;
     if (detail.status === "running" || detail.status === "queued") {
       renderProgress(detail);
@@ -1973,6 +2327,7 @@ function renderResult(detail) {
   const setLink = (id, url, ok) => {
     const el = document.getElementById(id);
     el.href = ok ? url : "#";
+    el.dataset.apiUrl = ok ? url : "";
     el.classList.toggle("hidden", !ok);
   };
   setLink("dlDocx", `/api/runs/${rid}/download/docx`, dl.docx);
@@ -2003,16 +2358,21 @@ function renderResult(detail) {
           steps.push(`<span>→</span><span>初轮 ${Number(h.ai_pct).toFixed(1)}%</span>`);
         } else if (h.accepted) {
           steps.push(`<span>→</span><span>朱雀闭环第 ${h.round} 轮 ${Number(h.ai_pct).toFixed(1)}%</span>`);
+        } else if (h.api_failed || h.stage === "zhuque_api_stopped") {
+          steps.push(`<span>→</span><span style="color:var(--bad);">第 ${h.round} 轮检测中断（${escHtml((h.error || "接口异常").slice(0, 36))}）</span>`);
         } else if (h.rolled_back) {
           steps.push(`<span>→</span><span style="color:var(--warn);">第 ${h.round} 轮未降已安全回滚</span>`);
         }
       }
       const refCnt = (ref.refined_para_indices || []).length;
+      const errReasons = new Set(["api_error", "quota_exceeded", "local_budget_exceeded", "invalid_key"]);
       const stopBadge = ref.stop_reason === "target_reached"
         ? `<span class="badge badge-ok">✓ 已达标 ≤${Number(ref.target_ai_pct || 30).toFixed(0)}%（靶向精修 ${refCnt} 段）</span>`
         : (ref.stop_reason === "monotonic_rollback"
           ? `<span class="badge badge-warn">单调防反弹已锁定最优版（精修 ${refCnt} 段）</span>`
-          : `<span class="badge badge-rose">已执行 ${ref.rounds_executed} 轮闭环（精修 ${refCnt} 段）</span>`);
+          : (errReasons.has(ref.stop_reason)
+            ? `<span class="badge badge-bad">闭环检测中断（${escHtml(ref.stop_reason)}）</span>`
+            : `<span class="badge badge-rose">已执行 ${ref.rounds_executed} 轮闭环（精修 ${refCnt} 段）</span>`));
       trajHtml = `
         <div class="zq-traj">
           <div class="zq-traj-steps">🌸 朱雀报告闭环精修轨迹：${steps.join(" ")}</div>
@@ -2049,6 +2409,25 @@ function renderResult(detail) {
       </div>
       ${trajHtml}
       ${zq.error ? `<div class="card-hint" style="margin-top:10px;color:var(--warn);">提示：${escHtml(zq.error)}</div>` : ""}`;
+  } else if (zq && zq.partial_orig_whole) {
+    const o = zq.partial_orig_whole;
+    const notice = zq.error || "终稿整篇检测失败，仅展示已完成的原稿初检结果。";
+    zqBody.innerHTML = `
+      <div class="zhuque-metrics">
+        <div class="zq-tile">
+          <div class="zq-label">原稿整篇朱雀 AIGC 占比（部分结果）</div>
+          <div class="zq-val ${o.ai_pct <= 30 ? 'good' : 'rose'}">${o.ai_pct.toFixed(1)}%</div>
+          <div class="zq-sub">人工特征 ${o.human_pct.toFixed(1)}% · 置信度 ${o.confidence.toFixed(4)}</div>
+        </div>
+        <div class="zq-tile">
+          <div class="zq-label">终稿整篇检测状态</div>
+          <div class="zq-val" style="font-size:15px;color:var(--bad);">未完成</div>
+          <div class="zq-sub">${escHtml(notice)}</div>
+        </div>
+      </div>
+      <div class="action-group" style="margin-top:10px;">
+        <button class="btn btn-primary btn-sm" onclick="rerunZhuqueOnSelected()">重新补测完整对照</button>
+      </div>`;
   } else {
     const notice = zq?.error || zq?.message || "本次未执行腾讯朱雀检测。配置您的朱雀 API Key 后，可点击右上角随时获取官方前后对照。";
     zqBody.innerHTML = `
@@ -2061,10 +2440,24 @@ function renderResult(detail) {
       </div>`;
   }
 
-  // Local KPIs
+  // Local KPIs (R-10: show honest rewritten-paragraph denominators; never fall back null to fake 100%)
   const kpiGrid = document.getElementById("resKpiGrid");
   if (sum) {
-    const factRate = sum.output_fact_accuracy_rate ?? sum.fact_audit_pass_rate ?? 1.0;
+    const rwCnt = Number(sum.rewritten_count ?? 0);
+    const auditedCnt = Number(sum.fact_audited_rewritten_count ?? 0);
+    const cleanCnt = Number(sum.fact_verified_clean_count ?? sum.fact_verified_pass_count ?? 0);
+    const toneCnt = Number(sum.fact_tone_review_count ?? 0);
+    const cleanRate = sum.fact_verified_clean_rate;
+    let factDisp = "未核验 (0 段审计)";
+    if (auditedCnt > 0 && cleanRate !== null && cleanRate !== undefined) {
+      factDisp = `${(cleanRate * 100).toFixed(1)}% (${cleanCnt}/${auditedCnt}${toneCnt > 0 ? `, 语气复核 ${toneCnt}` : ""})`;
+    }
+    const rigidRate = (rwCnt > 0 && sum.rewritten_rigid_ok_rate !== null && sum.rewritten_rigid_ok_rate !== undefined)
+      ? `${(sum.rewritten_rigid_ok_rate * 100).toFixed(1)}% (改写 ${rwCnt} 段)`
+      : `N/A (0 段改写)`;
+    const bgeDisp = (rwCnt > 0 && sum.rewritten_mean_bge_sim !== null && sum.rewritten_mean_bge_sim !== undefined)
+      ? `${Number(sum.rewritten_mean_bge_sim).toFixed(3)}`
+      : `${Number(sum.mean_bge_sim || 0).toFixed(3)}`;
     kpiGrid.innerHTML = `
       <div class="kpi-card">
         <div class="kpi-lbl">本地 V5 单段均值</div>
@@ -2075,12 +2468,12 @@ function renderResult(detail) {
         <div class="kpi-num">${sum.orig_2para_win_mean.toFixed(3)} → ${sum.final_2para_win_mean.toFixed(3)}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-lbl">刚性数据 / 终稿事实准确</div>
-        <div class="kpi-num">${(sum.rigid_ok_rate * 100).toFixed(1)}% / ${(factRate * 100).toFixed(1)}%</div>
+        <div class="kpi-lbl">改写段数据锁 / 严格核验洁净率</div>
+        <div class="kpi-num" style="font-size:14px;">${rigidRate} · ${factDisp}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-lbl">BGE 语义 / 排版泄露</div>
-        <div class="kpi-num">${sum.mean_bge_sim.toFixed(3)} / ${sum.ascii_cjk_punc_leaks}</div>
+        <div class="kpi-lbl">改写段 BGE 语义 / 排版泄露</div>
+        <div class="kpi-num">${bgeDisp} / ${sum.ascii_cjk_punc_leaks}</div>
       </div>`;
   } else {
     kpiGrid.innerHTML = "";
@@ -2094,16 +2487,20 @@ async function rerunZhuqueOnSelected() {
   const btn = document.getElementById("btnRerunZq");
   const mode = document.getElementById("selRerunZqMode").value;
   btn.disabled = true;
-  btn.textContent = "正在调用朱雀…";
+  btn.textContent = "已提交后台复检…";
   try {
-    const detail = await apiJson(`/api/runs/${STATE.selectedRunId}/zhuque`, {
+    const job = await apiJson(`/api/runs/${STATE.selectedRunId}/zhuque`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         mode,
+        async: true,
         zhuque_budget: Number(document.getElementById("inpZqBudget").value || 60000),
       }),
-    });
+    }, 20000);
+    const detail = job.task_id
+      ? await pollZhuqueJob(job.task_id, (txt) => { btn.textContent = txt; })
+      : job;
     STATE.selectedRunDetail = detail;
     renderResult(detail);
     await refreshRuns();
@@ -2244,6 +2641,7 @@ function renderDiffList() {
 
 // Boot
 (async function init() {
+  bootstrapTokenFromHash();
   await refreshStatus();
   await refreshRuns();
   const qp = new URLSearchParams(window.location.search);

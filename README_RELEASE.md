@@ -1,6 +1,6 @@
-# Sinphony Paper v1.4 发布说明（V5 纯净加固 + 腾讯朱雀闭环靶向精修）
+# Sinphony Paper v1.6 发布说明（V6.4-ckpt50 + V6 Proxy 默认升级 + GGUF 加速 + 腾讯朱雀闭环靶向精修）
 
-> 完整安装、模型下载与简洁粉色系可视化界面说明请直接阅读根目录 [README.md](README.md)。
+> 完整安装、模型下载、`llama.cpp` GGUF 加速配置、9 篇零泄漏跨学科盲测结果与简洁粉色系可视化界面说明请直接阅读根目录 [README.md](README.md)。
 
 ## 一键启动可视化界面
 
@@ -17,10 +17,12 @@
 ## 命令行快速用法
 
 ```powershell
-# 深度降 AI + 级联洗指纹 + 腾讯朱雀整篇对照（>30% 自动闭环靶向再降，最多 2 轮）
-.\run_deaigc.ps1 -InputFile "你的论文.docx" -Mode deep -Engine cascade -ZhuqueEval merge -ZhuqueTargetPct 30 -ZhuqueMaxRounds 2
-.\run_deaigc.ps1 -InputFile "你的论文.pdf"  -Mode deep -Engine cascade -ZhuqueEval merge -ZhuqueTargetPct 30 -ZhuqueMaxRounds 2
+# 深度降 AI + 级联洗指纹（默认 V6.4-ckpt50 + V6 Proxy，自动优先 llama.cpp GGUF 加速，平滑兼容旧版 V5 权重）
+.\run_deaigc.ps1 -InputFile "你的论文.docx" -Mode deep -Engine cascade -LocalBackend auto -ZhuqueEval merge -ZhuqueTargetPct 30 -ZhuqueMaxRounds 2
 
-# 纯本地 8GB 显卡离线零 API 费用模式
-.\run_deaigc.ps1 -InputFile "你的论文.docx" -Mode balanced -Engine local -ZhuqueEval off
+# 本地 8GB 显卡改写 + DeepSeek 在线只读事实守卫（不经 DeepSeek 改写，仅做高保真事实核查）
+.\run_deaigc.ps1 -InputFile "你的论文.docx" -Mode deep -Engine local -LocalBackend auto -ZhuqueEval off
+
+# 纯本地 8GB 显卡 100% 离线零 API 费用模式
+.\run_deaigc.ps1 -InputFile "你的论文.docx" -Mode balanced -Engine local -LocalBackend auto -ZhuqueEval off -NoFactCheck
 ```

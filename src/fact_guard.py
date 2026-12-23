@@ -81,32 +81,75 @@ def _levenshtein(a: str, b: str) -> int:
     return prev[-1]
 
 
+_CLAUSE_SPLIT_RE = re.compile(r"[，。；！？!?]+")
+_STAT_TOPIC_CUES = ("显著", "差异", "统计", "意义", "外推", "清楚", "变化")
+_DIRECT_NEG_TOKENS = ("不", "无", "没", "非", "未", "难", "缺乏", "尚无", "未见")
+
+
 def check_polarity_preservation(source: str, candidate: str) -> tuple[bool, list[str]]:
-    """Detect critical scientific negation/scope reversals without false positives on valid paraphrases."""
+    """Heuristic red-line guard detecting critical scientific negation/scope reversals.
+
+    Note: This is a deterministic heuristic red-line check, NOT a formal semantic-equivalence proof.
+    """
     reasons: list[str] = []
-    # 1. Partial-negation flip: e.g. "并不完全依赖" -> "不依赖于"
+    cand_clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(candidate) if c.strip()]
+
+    # 1. Partial-negation flip: e.g. "并不完全依赖" -> "不依赖", "完全依赖", or bare positive "依赖"
     if any(cue in source for cue in _PARTIAL_NEG_CUES):
         has_scope_marker = any(m in candidate for m in _PARTIAL_SCOPE_MARKERS)
         introduced_abs_flip = any(fl in candidate and fl not in source for fl in _ABS_NEG_FLIPS)
         if not has_scope_marker and introduced_abs_flip:
             reasons.append("polarity_partial_neg_flip")
+        else:
+            scope_clauses = [c for c in cand_clauses if any(m in c for m in _PARTIAL_SCOPE_MARKERS)]
+            if scope_clauses and not any(any(nt in sc for nt in _NEG_TOKENS) for sc in scope_clauses):
+                reasons.append("polarity_partial_neg_dropped_neg")
+            elif not scope_clauses and not any(nt in candidate for nt in _DIRECT_NEG_TOKENS):
+                # Caught bare stripping of partial negation ("并不完全依赖" -> "依赖")
+                reasons.append("polarity_partial_neg_dropped_neg")
 
-    # 2. Statistical non-significance / limitation cue completely stripped of negation
+    # 2. Statistical non-significance / limitation cue stripped of negation (clause-aware!)
     for cue in _STAT_NEG_CUES:
-        if cue in source and not any(nt in candidate for nt in _NEG_TOKENS):
-            reasons.append(f"polarity_stat_neg_dropped:{cue}")
-            break
+        if cue in source:
+            # 2a. Explicit positive assertion of "显著差异" when source negated it ("无显著差异" -> "存在显著差异，差异幅度有限")
+            if cue in ("没有显著差异", "无显著差异", "不显著"):
+                sig_diff_clauses = [c for c in cand_clauses if "显著差异" in c]
+                if sig_diff_clauses and any(
+                    not any(dnt in sc for dnt in _DIRECT_NEG_TOKENS) for sc in sig_diff_clauses
+                ):
+                    reasons.append(f"polarity_stat_neg_flipped:{cue}")
+                    break
+
+            topic_clauses = [c for c in cand_clauses if any(tc in c for tc in _STAT_TOPIC_CUES)]
+            if topic_clauses:
+                if not any(any(nt in tc for nt in _NEG_TOKENS) for tc in topic_clauses):
+                    reasons.append(f"polarity_stat_neg_dropped:{cue}")
+                    break
+            elif not any(nt in candidate for nt in _NEG_TOKENS):
+                reasons.append(f"polarity_stat_neg_dropped:{cue}")
+                break
 
     return len(reasons) == 0, reasons
 
 
 def check_acronym_integrity(source: str, candidate: str) -> tuple[bool, list[str]]:
-    """Detect hallucinated 1-edit-distance acronym typos (e.g., BISI next to BSI) while allowing clean glosses."""
+    """Detect hallucinated 1-edit-distance acronym typos (e.g., BISI next to BSI) and dropped source acronyms."""
     reasons: list[str] = []
     src_acros = set(_ACRO_RE.findall(source or ""))
     cand_acros = set(_ACRO_RE.findall(candidate or ""))
     declared_in_cand = set(_DECLARED_ACRO_RE.findall(candidate or ""))
     reference_pool = src_acros | declared_in_cand
+
+    # 1. Catch silently dropped source uppercase acronyms (e.g., dropping "BSI" completely)
+    for missing_acro in sorted(src_acros - cand_acros):
+        reasons.append(f"acronym_dropped:{missing_acro}")
+
+    # 2. Block self-declared acronyms that are themselves 1-edit typos of a source acronym (prevents gloss bypass)
+    for decl in sorted(declared_in_cand - src_acros):
+        for ref in sorted(src_acros):
+            if decl != ref and _levenshtein(decl, ref) == 1:
+                reasons.append(f"acronym_typo:{decl}~{ref}")
+                break
 
     for tok in sorted(cand_acros - src_acros - declared_in_cand):
         for ref in sorted(reference_pool):
@@ -146,6 +189,77 @@ def run_deterministic_fact_guards(source: str, candidate: str) -> tuple[bool, li
     return (pol_ok and acro_ok), reasons, tone_pen, tone_hits
 
 
+_CLEAN_ISSUE_SENTINELS = {
+    "OK",
+    "PASS",
+    "PASSED",
+    "NONE",
+    "N/A",
+    "NO ISSUE",
+    "NO ISSUES",
+    "无",
+    "无误",
+    "无错",
+    "无错误",
+    "无问题",
+    "无异常",
+    "无明显问题",
+    "无事实错误",
+    "无失真",
+    "无偏差",
+    "无遗漏",
+    "正常",
+    "通过",
+    "一致",
+    "完全一致",
+    "准确",
+    "准确无误",
+    "事实一致",
+    "数据一致",
+    "术语无误",
+    "数据无误",
+    "逻辑无误",
+}
+_CLEAN_CLAUSE_RE = re.compile(
+    r"^(?:(?:数据|数字|数值|事实|术语|逻辑|极性|语义|内容|表达|语气|全部|各项|整体|均|完全|基本)?(?:无误|无错|无错误|无问题|无异常|无失真|无偏差|无遗漏|准确|准确无误|一致|正常|通过|合格|OK))$"
+)
+_TONE_ONLY_CUE_RE = re.compile(
+    r"(?:口语|聊天|语气|语病|流畅|生硬|不通顺|通顺|残句|缺主语|书面|冗余|风格|措辞|colloquial|tone|broken|grammar|style)",
+    re.IGNORECASE,
+)
+
+
+def _is_clean_issue_text(issue: str) -> bool:
+    """Return True strictly when `issue` is an unambiguous clean confirmation (never trips on '术语无误')."""
+    raw = (issue or "").strip()
+    if not raw:
+        return False
+    norm = re.sub(r"[\s。\.!！;；,，:：]+$", "", raw).upper()
+    if norm in _CLEAN_ISSUE_SENTINELS:
+        return True
+    parts = [p.strip() for p in re.split(r"[，,、；;]+", norm) if p.strip()]
+    if parts and all(_CLEAN_CLAUSE_RE.match(p) for p in parts):
+        return True
+    return False
+
+
+def _issue_conflicts_with_clean_bools(issue: str, *, severe_colloquial_or_broken: bool = False) -> bool:
+    """Fail-closed check: any non-clean `issue` when all booleans claim clean is treated as a conflict (R-11).
+
+    Avoids brittle negative keyword blocklists that both miss phrasings like '限定词缺失'/'主语更换为对照组'
+    and falsely reject positive confirmations like '术语无误'.
+    """
+    s = (issue or "").strip()
+    if not s:
+        return True
+    if _is_clean_issue_text(s):
+        return False
+    # If LLM explicitly flagged ONLY `severe_colloquial_or_broken=True`, allow tone_review iff `issue` describes tone/style.
+    if severe_colloquial_or_broken and _TONE_ONLY_CUE_RE.search(s):
+        return False
+    return True
+
+
 @dataclass
 class FactAuditResult:
     number_binding_ok: bool = True
@@ -156,21 +270,27 @@ class FactAuditResult:
     issue: str = "OK"
     audited: bool = False
     strict_mode: bool = False
+    unchanged: bool = False
     det_reasons: list[str] = field(default_factory=list)
 
     @property
     def factual_ok(self) -> bool:
-        return bool(
-            self.number_binding_ok
-            and self.polarity_logic_ok
-            and self.term_accuracy_ok
-            and not self.distortion_detected
-            and not self.det_reasons
-        )
+        """True strictly when an audited rewrite passed all factual checks without distortion or issue conflict."""
+        if self.det_reasons or self.distortion_detected:
+            return False
+        if self.unchanged or not self.audited:
+            return False
+        if not (self.number_binding_ok and self.polarity_logic_ok and self.term_accuracy_ok):
+            return False
+        if _issue_conflicts_with_clean_bools(self.issue, severe_colloquial_or_broken=self.severe_colloquial_or_broken):
+            return False
+        return True
 
     @property
     def fully_clean(self) -> bool:
-        return self.factual_ok and not self.severe_colloquial_or_broken
+        if not self.factual_ok or self.severe_colloquial_or_broken:
+            return False
+        return _is_clean_issue_text(self.issue)
 
 
 FACT_CRITIC_SYSTEM_PROMPT = (
@@ -204,7 +324,8 @@ STRICT_HIGH_RISK_FACT_PROMPT = (
 )
 
 
-def _parse_fact_json(raw: str) -> dict[str, Any] | None:
+def _parse_fact_json(raw: str, strict_high_risk: bool = False) -> dict[str, Any] | None:
+    """Strictly parse and schema-validate fact-critic JSON (rejects string booleans & missing required keys)."""
     s = (raw or "").strip()
     if s.startswith("```"):
         s = re.sub(r"^```[a-zA-Z]*\s*", "", s)
@@ -214,9 +335,25 @@ def _parse_fact_json(raw: str) -> dict[str, Any] | None:
         return None
     try:
         obj = json.loads(m.group(0))
-        return obj if isinstance(obj, dict) else None
     except Exception:
         return None
+    if not isinstance(obj, dict):
+        return None
+
+    required_bools = (
+        "number_binding_ok",
+        "polarity_logic_ok",
+        "term_accuracy_ok",
+        "severe_colloquial_or_broken",
+    ) + (("distortion_detected",) if strict_high_risk else ())
+    for key in required_bools:
+        if key not in obj or not isinstance(obj[key], bool):
+            return None
+    if "distortion_detected" in obj and not isinstance(obj["distortion_detected"], bool):
+        return None
+    if "issue" not in obj or not isinstance(obj["issue"], str) or not obj["issue"].strip():
+        return None
+    return obj
 
 
 def audit_candidate_fidelity(
@@ -227,8 +364,8 @@ def audit_candidate_fidelity(
 ) -> FactAuditResult:
     """Run deterministic guards + optional Read-Only DeepSeek Fact Critic (temperature=0.0, disk-cached).
 
-    When `strict_high_risk=True`, runs an enhanced item-by-item data-alignment & anti-distortion check
-    for high-risk (`orig_v5 >= 0.45`), short-relaxed (`<115c`), or Phase-4b rescued/washed paragraphs.
+    Always fails closed when an LLM critic is configured (`ds_client is not None`) and parsing/API fails,
+    preventing unverified candidates from ever being counted as verified passes.
     """
     det_ok, det_reasons, _, _ = run_deterministic_fact_guards(source, candidate)
     if not det_ok:
@@ -244,8 +381,23 @@ def audit_candidate_fidelity(
             det_reasons=det_reasons,
         )
 
-    if ds_client is None or source.strip() == candidate.strip():
-        return FactAuditResult(audited=(ds_client is not None), strict_mode=strict_high_risk, det_reasons=[])
+    if source.strip() == candidate.strip():
+        return FactAuditResult(
+            audited=False,
+            unchanged=True,
+            strict_mode=strict_high_risk,
+            issue="unchanged",
+            det_reasons=[],
+        )
+
+    if ds_client is None:
+        return FactAuditResult(
+            audited=False,
+            unchanged=False,
+            strict_mode=strict_high_risk,
+            issue="unverified_no_client",
+            det_reasons=[],
+        )
 
     sys_prompt = STRICT_HIGH_RISK_FACT_PROMPT if strict_high_risk else FACT_CRITIC_SYSTEM_PROMPT
     user_msg = f"【原文】\n{source}\n\n【改写候选】\n{candidate}"
@@ -259,45 +411,54 @@ def audit_candidate_fidelity(
             top_p=1.0,
             max_tokens=260 if strict_high_risk else 180,
         )
-        parsed = _parse_fact_json(raw)
-        if not parsed and strict_high_risk:
-            # Retry once with explicit JSON-only reminder before failing closed on high-risk paragraphs
+        parsed = _parse_fact_json(raw, strict_high_risk=strict_high_risk)
+        if not parsed:
+            # Retry once with explicit JSON-only reminder before failing closed
             raw_retry = ds_client.chat(
                 messages=[
                     {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": user_msg + "\n\n注意：只输出合法单行JSON对象，不要输出其他任何字符。"},
+                    {"role": "user", "content": user_msg + "\n\n注意：只输出合法单行JSON对象，所有布尔值必须是 true/false，不要输出其他任何字符。"},
                 ],
                 temperature=0.0,
                 top_p=1.0,
                 max_tokens=300,
             )
-            parsed = _parse_fact_json(raw_retry)
+            parsed = _parse_fact_json(raw_retry, strict_high_risk=strict_high_risk)
         if not parsed:
-            if strict_high_risk:
-                return FactAuditResult(
-                    audited=False,
-                    strict_mode=True,
-                    distortion_detected=True,
-                    issue="critic_parse_failed",
-                    det_reasons=[],
-                )
-            return FactAuditResult(audited=False, strict_mode=False, issue="critic_parse_failed")
+            return FactAuditResult(
+                audited=False,
+                strict_mode=strict_high_risk,
+                distortion_detected=True,
+                issue="critic_parse_failed",
+                det_reasons=[],
+            )
+        issue_str = parsed["issue"].strip()[:80]
+        bools_clean = bool(
+            parsed["number_binding_ok"]
+            and parsed["polarity_logic_ok"]
+            and parsed["term_accuracy_ok"]
+            and not parsed.get("distortion_detected", False)
+        )
+        contradiction = bools_clean and _issue_conflicts_with_clean_bools(
+            issue_str,
+            severe_colloquial_or_broken=parsed["severe_colloquial_or_broken"],
+        )
         return FactAuditResult(
-            number_binding_ok=bool(parsed.get("number_binding_ok", True)),
-            polarity_logic_ok=bool(parsed.get("polarity_logic_ok", True)),
-            term_accuracy_ok=bool(parsed.get("term_accuracy_ok", True)),
-            severe_colloquial_or_broken=bool(parsed.get("severe_colloquial_or_broken", False)),
-            distortion_detected=bool(parsed.get("distortion_detected", False)),
-            issue=str(parsed.get("issue", "OK"))[:80] or "OK",
+            number_binding_ok=parsed["number_binding_ok"],
+            polarity_logic_ok=parsed["polarity_logic_ok"],
+            term_accuracy_ok=parsed["term_accuracy_ok"],
+            severe_colloquial_or_broken=parsed["severe_colloquial_or_broken"],
+            distortion_detected=bool(parsed.get("distortion_detected", False) or contradiction),
+            issue=issue_str,
             audited=True,
             strict_mode=strict_high_risk,
             det_reasons=[],
         )
     except Exception:
-        # Strict high-risk mode fails closed so unaudited candidates are NEVER marked verified
+        # Always fail closed when LLM critic fails so unaudited candidates are NEVER marked verified
         return FactAuditResult(
             audited=False,
             strict_mode=strict_high_risk,
-            distortion_detected=bool(strict_high_risk),
+            distortion_detected=True,
             issue="critic_error" if strict_high_risk else "critic_skipped",
         )

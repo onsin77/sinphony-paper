@@ -1,6 +1,6 @@
 project:
-  name: vip-deaigc-5070
-  version: "2.0.0"
+  name: sinphony-paper
+  version: "1.5.0"
 
 paths:
   data_dir: "data"

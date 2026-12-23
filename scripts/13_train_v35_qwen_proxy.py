@@ -220,6 +220,7 @@ def main() -> None:
     parser.add_argument("--stage-b-data", type=str, default="data/v35_stage_b_train.jsonl")
     parser.add_argument("--zhuque-val", type=str, default="data/v35_zhuque_val.jsonl")
     parser.add_argument("--output-dir", type=str, default="checkpoints/vip_proxy_qwen05b_v35_distilled")
+    parser.add_argument("--metrics-out", type=str, default="reports/v35_qwen05b_proxy_metrics.json")
     parser.add_argument("--stage-a-epochs", type=int, default=2)
     parser.add_argument("--stage-b-epochs", type=int, default=3)
     args = parser.parse_args()
@@ -337,7 +338,9 @@ def main() -> None:
         "peak_vram_gb": vram.get("peak_allocated_gb", 0.0),
         "output_dir": str(best_dir),
     }
-    (PROJECT_ROOT / "reports" / "v35_qwen05b_proxy_metrics.json").write_text(
+    metrics_out_path = PROJECT_ROOT / args.metrics_out
+    metrics_out_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics_out_path.write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     print("[V3.5-Qwen0.5B Summary]", json.dumps(summary, ensure_ascii=False, indent=2), flush=True)

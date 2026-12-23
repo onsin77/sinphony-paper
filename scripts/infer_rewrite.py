@@ -39,6 +39,7 @@ def resolve_best_adapter(cfg: dict, requested_adapter: str | None) -> Path | Non
     if requested_adapter and requested_adapter != "auto":
         return resolve_path(requested_adapter, PROJECT_ROOT)
     candidates = [
+        "checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora",
         "checkpoints/dpo_qwen3_4b_v5_clean/final_lora",
         "checkpoints/dpo_qwen3_4b_v3/final_lora",
         "checkpoints/grpo_qwen3_4b/final_lora",

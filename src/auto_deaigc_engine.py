@@ -19,13 +19,10 @@ Architecture (Generate-Verify-Refine):
 from __future__ import annotations
 
 import concurrent.futures
-import math
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-
-import numpy as np
 
 from .deepseek_client import DeepSeekClient
 from .metrics import (
@@ -84,8 +81,143 @@ _HALLUCINATED_SEC_PREFIX_RE = re.compile(r"^(?:[（(][一二三四五六七八�
 _ANY_SEC_PREFIX_RE = re.compile(r"^(?:[（(][一二三四五六七八九十\d]+[）)]|[一二三四五六七八九十]+、|\d+(?:\.\d+)*\s)")
 
 
+def _has_unbalanced_pair(text: str, open_ch: str, close_ch: str) -> bool:
+    depth = 0
+    for ch in text:
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth < 0:
+                return True
+    return depth != 0
+
+
+def has_unbalanced_cjk_delimiters(text: str, source: str = "") -> bool:
+    """Detect inverted or unbalanced Chinese quotes/brackets (“”, （）, 《》, 【】) introduced by generation."""
+    for o_ch, c_ch in (("“", "”"), ("（", "）"), ("《", "》"), ("【", "】")):
+        if _has_unbalanced_pair(text, o_ch, c_ch):
+            if not source or not _has_unbalanced_pair(source, o_ch, c_ch):
+                return True
+    return False
+
+
+_HALLUCINATED_EN_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9-]{2,}")
+_HALLUCINATED_EN_2CHAR_UPPER_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}(?![A-Za-z0-9])")
+_UNICODE_HYPHEN_RE = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2212\u00ad]")
+_HALLUCINATED_EN_ALLOWLIST = frozenset({"ii", "iii", "iv", "vi", "vii", "viii", "ix", "xi", "xii"})
+_PLACEHOLDER_STRIP_RE = re.compile(r"⟦[^⟧]*⟧")
+_BROAD_CJK_AFTER_PUNC_SPACE_RE = re.compile(r"([。！？；，、：])[ \t\u3000\u00a0]+")
+_BROAD_CJK_BEFORE_PUNC_SPACE_RE = re.compile(r"(?<=[\u4e00-\u9fff”’）》】⟧])[ \t\u3000\u00a0]+([。！？；，、：）》】”’])")
+
+
+def clean_cjk_punc_spacing(text: str) -> str:
+    """Strip spurious horizontal spaces directly after/before full-width Chinese punctuation without touching English/citations."""
+    s = (text or "").strip()
+    if not s:
+        return s
+    s = _BROAD_CJK_AFTER_PUNC_SPACE_RE.sub(r"\1", s)
+    s = _BROAD_CJK_BEFORE_PUNC_SPACE_RE.sub(r"\1", s)
+    return s.strip()
+
+
+def has_spurious_cjk_punc_space(text: str) -> bool:
+    """Detect spurious horizontal whitespace immediately after or before full-width CJK punctuation."""
+    s = text or ""
+    return bool(_BROAD_CJK_AFTER_PUNC_SPACE_RE.search(s) or _BROAD_CJK_BEFORE_PUNC_SPACE_RE.search(s))
+
+
+def _english_stem_variants(tok_lower: str) -> set[str]:
+    """Lightweight morphological stem set to avoid flagging harmless plural/tense inflections (e.g. ResNet->ResNets)."""
+    out = {tok_lower}
+    if len(tok_lower) >= 4 and tok_lower.endswith("s") and not tok_lower.endswith("ss"):
+        out.add(tok_lower[:-1])
+    if len(tok_lower) >= 5 and tok_lower.endswith("es"):
+        out.add(tok_lower[:-2])
+    if len(tok_lower) >= 5 and tok_lower.endswith("ies"):
+        out.add(tok_lower[:-3] + "y")
+    if len(tok_lower) >= 5 and tok_lower.endswith("ed"):
+        out.add(tok_lower[:-2])
+        out.add(tok_lower[:-1])
+    if len(tok_lower) >= 6 and tok_lower.endswith("ing"):
+        out.add(tok_lower[:-3])
+        out.add(tok_lower[:-3] + "e")
+    return out
+
+
+def find_hallucinated_english_tokens(source: str, candidate: str) -> list[str]:
+    """Return sorted English words/acronyms (>=3 chars or standalone 2-char uppercase) newly invented in `candidate`.
+
+    Fail-closed when `source` is empty/whitespace (all English tokens in `candidate` are flagged).
+    Normalizes Unicode hyphens and tolerates basic morphological inflections (e.g. ResNet->ResNets, model->models).
+    """
+    if not (candidate or "").strip():
+        return []
+    src_clean = _UNICODE_HYPHEN_RE.sub("-", _PLACEHOLDER_STRIP_RE.sub(" ", source or ""))
+    cand_clean = _UNICODE_HYPHEN_RE.sub("-", _PLACEHOLDER_STRIP_RE.sub(" ", candidate or ""))
+    src_tokens = {t.lower().rstrip("-") for t in _HALLUCINATED_EN_TOKEN_RE.findall(src_clean)}
+    src_tokens |= {t.replace("-", "") for t in list(src_tokens) if "-" in t}
+    src_subtokens = {t.lower() for t in re.findall(r"[A-Za-z][A-Za-z0-9]{1,}", src_clean)}
+    src_stems: set[str] = set()
+    for t in (src_tokens | src_subtokens):
+        src_stems |= _english_stem_variants(t)
+
+    added: set[str] = set()
+    cand_tokens = list(_HALLUCINATED_EN_TOKEN_RE.findall(cand_clean)) + list(
+        _HALLUCINATED_EN_2CHAR_UPPER_RE.findall(cand_clean)
+    )
+    for tok in cand_tokens:
+        tl_raw = tok.lower()
+        tl = tl_raw.rstrip("-")
+        if len(tl) < 2 or tl in _HALLUCINATED_EN_ALLOWLIST:
+            continue
+        if tl_raw in src_tokens or tl in src_tokens or tl in src_subtokens:
+            continue
+        if _english_stem_variants(tl) & src_stems:
+            continue
+        if "-" in tl and tl.replace("-", "") in src_tokens:
+            continue
+        if any(tl in st for st in src_tokens):
+            continue
+        parts = [p for p in tl.split("-") if p]
+        if len(parts) >= 2 and all(
+            (p in src_subtokens or bool(_english_stem_variants(p) & src_stems) or p.isdigit()) for p in parts
+        ):
+            continue
+        added.add(tok)
+    return sorted(added)
+
+
+def has_hallucinated_english_tokens(candidate: str, source: str = "") -> bool:
+    """Hard gate: reject candidates that hallucinate new English acronyms/words absent from `source` (fail-closed if source empty)."""
+    return bool(find_hallucinated_english_tokens(source, candidate))
+
+
+def has_runon_comma_splice(text: str, source: str = "") -> bool:
+    """Guard against '一逗到底' run-on comma-spliced sentences (e.g., 145+ chars or multi-sentence collapsed into 1 comma chain)."""
+    s = (text or "").strip()
+    if len(s) < 95:
+        return False
+    sents = [seg.strip() for seg in re.split(r"[。！？!?]+", s) if seg.strip()]
+    if not sents:
+        return False
+    src_sents = [seg.strip() for seg in re.split(r"[。！？!?]+", (source or "").strip()) if seg.strip()]
+    src_max_len = max((len(x) for x in src_sents), default=0)
+    src_max_commas = max((x.count("，") for x in src_sents), default=0)
+
+    max_len = max(len(x) for x in sents)
+    max_commas = max(x.count("，") for x in sents)
+    # Reject single 145+ char clause with >=6 commas unless source itself was already an equally long run-on sentence
+    if max_len >= 145 and max_commas >= 6 and not (src_max_len >= 145 and src_max_commas >= 6):
+        return True
+    # Reject collapsing a multi-sentence source (>=2 sentences) into 1 single >=95c comma-heavy sentence (>=5 commas)
+    if len(sents) == 1 and len(src_sents) >= 2 and max_commas >= 5:
+        return True
+    return False
+
+
 def has_cjk_typography_leak(text: str, source: str = "") -> bool:
-    """Detect ANY half-width CJK punctuation, stray ASCII quote, HTML/role/angle tag, broken braces, hallucinated heading, or placeholder."""
+    """Detect ANY half-width CJK punctuation, stray ASCII quote, HTML/role/angle tag, broken braces/quotes, hallucinated heading, or placeholder."""
     if not text:
         return False
     if '"' in text or "⟦" in text or "⟧" in text:
@@ -93,6 +225,10 @@ def has_cjk_typography_leak(text: str, source: str = "") -> bool:
     if _TAG_ARTIFACT_RE.search(text):
         return True
     if re.search(r"<\s*[\u4e00-\u9fff]|[\u4e00-\u9fff。！？；，]\s*>", text):
+        return True
+    if text.lstrip().startswith("<") and not (source or "").lstrip().startswith("<"):
+        return True
+    if re.search(r"([\u4e00-\u9fff]{10,})\s*(?:\[\d+\]\s*)?\1", text):
         return True
     if re.search(r"[\u4e00-\u9fff\u201d\u2019\uff09\u300b\u3011][,\.:;?!]", text):
         return True
@@ -105,6 +241,8 @@ def has_cjk_typography_leak(text: str, source: str = "") -> bool:
     if text.count("{") != text.count("}"):
         return True
     if source and ("{" not in source and "}" not in source) and ("{" in text or "}" in text):
+        return True
+    if has_unbalanced_cjk_delimiters(text, source=source):
         return True
     if source and not _ANY_SEC_PREFIX_RE.match(source.strip()) and _HALLUCINATED_SEC_PREFIX_RE.match(text.strip()):
         return True
@@ -147,7 +285,7 @@ def normalize_cjk_punctuation(text: str) -> str:
     s = re.sub(r"[：:]。", "。", s)
     s = re.sub(r"[，,]。", "。", s)
     s = re.sub(r"^(?:摘要[：:]\s*)+", "摘要：", s)
-    return s.strip()
+    return clean_cjk_punc_spacing(s)
 
 
 def _clean_llm_output(text: str) -> str:
@@ -165,11 +303,12 @@ def compute_hybrid_risk(
     cliche_per_100chars: float,
     burstiness_cv: float,
     ppl: float | None = None,
+    sent_count: int | None = None,
 ) -> float:
-    """Calibrated composite risk in [0, 1] anchored on V3.5-Qwen0.5B + rhythm/smoothness anti-hacking."""
+    """Calibrated composite risk in [0, 1] anchored on Proxy + rhythm/smoothness anti-hacking."""
     cliche_pen = min(cliche_per_100chars / 1.2, 1.0)
-    # Human academic prose tends to have burstiness CV >= 0.42; uniform AI sits around 0.20-0.35
-    burst_pen = max(0.0, min(1.0, (0.46 - burstiness_cv) / 0.34))
+    # Match release single-sentence rule: 1-sentence paras receive 0 CV penalty instead of false 1.0 penalty
+    burst_pen = 0.0 if (sent_count is not None and sent_count < 2) else max(0.0, min(1.0, (0.46 - burstiness_cv) / 0.34))
     # Overly smooth LLM outputs often have very low Qwen0.5B PPL (<40); pure human prose often sits at 55-110
     if ppl is not None and ppl > 0:
         ppl_low_pen = max(0.0, min(1.0, (55.0 - ppl) / 35.0))
@@ -210,8 +349,10 @@ class LocalAuxiliaryVerifier:
         nli_entail_min: float = 0.45,
         nli_contra_max: float = 0.25,
         copy_src_max: float = 0.60,
+        copy_ext_max: float = 0.16,
         ppl_min: float = 2.5,
         ppl_max: float = 180.0,
+        reference_texts: list[str] | None = None,
     ) -> None:
         self.proxy_dir = str(proxy_dir)
         self.protected_terms = protected_terms or []
@@ -219,8 +360,10 @@ class LocalAuxiliaryVerifier:
         self.nli_entail_min = nli_entail_min
         self.nli_contra_max = nli_contra_max
         self.copy_src_max = copy_src_max
+        self.copy_ext_max = copy_ext_max
         self.ppl_min = ppl_min
         self.ppl_max = ppl_max
+        self.reference_texts = list(reference_texts or [])
 
         self.proxy = ProxyDetectorScorer(self.proxy_dir)
         self.bge = BgeSimilarityScorer()
@@ -256,15 +399,17 @@ class LocalAuxiliaryVerifier:
             cl = compute_cliche_stats(text)
             bu = compute_burstiness(text)
             c_src = compute_copy_ratio(text, [source], n=13)
+            c_ext = compute_copy_ratio(text, self.reference_texts, n=13) if self.reference_texts else 0.0
             ok, reasons, guard = verify_factual_gate(
                 source=source,
                 candidate=text,
                 bge_sim=bge_sims[idx],
                 nli_res=nli_res_list[idx],
-                copy_ext_ratio=0.0,
+                copy_ext_ratio=c_ext,
                 copy_src_ratio=c_src,
                 ppl=ppls[idx],
                 bge_min=self.bge_min,
+                copy_ext_max=self.copy_ext_max,
                 copy_src_max=self.copy_src_max,
                 ppl_min=self.ppl_min,
                 ppl_max=self.ppl_max,
@@ -275,6 +420,7 @@ class LocalAuxiliaryVerifier:
                 cliche_per_100chars=cl["cliche_per_100chars"],
                 burstiness_cv=bu["burstiness_cv"],
                 ppl=ppls[idx],
+                sent_count=int(bu["sent_count"]),
             )
             evals.append(
                 CandidateEval(
@@ -390,7 +536,13 @@ class HybridDeAigcEngine:
         orig_bu = compute_burstiness(source)
         orig_cl = compute_cliche_stats(source)
         orig_ppls, orig_curvs = self.verifier.fluency.score_ppl_and_curvature([source])
-        orig_risk = compute_hybrid_risk(orig_prob, orig_cl["cliche_per_100chars"], orig_bu["burstiness_cv"], orig_ppls[0])
+        orig_risk = compute_hybrid_risk(
+            orig_prob,
+            orig_cl["cliche_per_100chars"],
+            orig_bu["burstiness_cv"],
+            orig_ppls[0],
+            sent_count=int(orig_bu["sent_count"]),
+        )
 
         if (not force_rewrite) and orig_prob < self.skip_threshold:
             return {
@@ -425,8 +577,9 @@ class HybridDeAigcEngine:
             ]
             for fut in concurrent.futures.as_completed(futs):
                 s_name, rnd, m_out = fut.result()
-                restored, _ = restore_placeholders(m_out, mapping)
-                r1_raw.append((s_name, rnd, restored))
+                restored, intact = restore_placeholders(m_out, mapping)
+                if intact and not has_cjk_typography_leak(restored, source=source):
+                    r1_raw.append((s_name, rnd, restored))
 
         all_evals.extend(self.verifier.evaluate_candidates(source, r1_raw))
         best, sel_mode = self._pick_best(all_evals)
@@ -463,8 +616,9 @@ class HybridDeAigcEngine:
                 ]
                 for fut in concurrent.futures.as_completed(futs):
                     s_name, rnd, m_out = fut.result()
-                    restored, _ = restore_placeholders(m_out, mapping)
-                    r2_raw.append((s_name, rnd, restored))
+                    restored, intact = restore_placeholders(m_out, mapping)
+                    if intact and not has_cjk_typography_leak(restored, source=source):
+                        r2_raw.append((s_name, rnd, restored))
 
             all_evals.extend(self.verifier.evaluate_candidates(source, r2_raw))
             best, sel_mode = self._pick_best(all_evals)

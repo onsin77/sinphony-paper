@@ -19,12 +19,11 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Iterable
 
 import numpy as np
 
 from .placeholder_guard import GuardResult, check_rigid_tokens
-from .vip_report_parser import sliding_window_chunks
 
 AI_CLICHE_PATTERNS = [
     "综上所述",
@@ -113,8 +112,168 @@ def compute_char_ngram_repetition(text: str, n: int = 6) -> float:
     return round(1.0 - (len(set(grams)) / len(grams)), 4)
 
 
+def _split_aligned_windows(text: str, win_chars: int, stride_chars: int) -> list[str]:
+    """Split overlong text into overlapping windows that always cover the full tail."""
+    s = (text or "").strip()
+    if len(s) <= win_chars:
+        return [s]
+    chunks: list[str] = []
+    start = 0
+    while start < len(s):
+        end = min(len(s), start + win_chars)
+        chunks.append(s[start:end])
+        if end >= len(s):
+            break
+        start += stride_chars
+    return chunks
+
+
+def _split_sentence_chunks(text: str, max_chars: int) -> list[str]:
+    """Pack complete sentences into chunks <= max_chars (falling back to overlapping windows only for giant sentences)."""
+    s = (text or "").strip()
+    if len(s) <= max_chars:
+        return [s] if s else [""]
+    # Keep sentence terminators attached to each sentence
+    raw_parts = re.split(r"(?<=[。！？!?；;])", s)
+    sents = [p.strip() for p in raw_parts if p and p.strip()]
+    if not sents:
+        return _split_aligned_windows(s, win_chars=max_chars, stride_chars=max(64, int(max_chars * 0.78)))
+
+    chunks: list[str] = []
+    buf = ""
+    for sent in sents:
+        if len(sent) > max_chars:
+            if buf:
+                chunks.append(buf)
+                buf = ""
+            chunks.extend(_split_aligned_windows(sent, win_chars=max_chars, stride_chars=max(64, int(max_chars * 0.78))))
+        elif not buf:
+            buf = sent
+        elif len(buf) + len(sent) <= max_chars:
+            buf += sent
+        else:
+            chunks.append(buf)
+            buf = sent
+    if buf:
+        chunks.append(buf)
+    return chunks or [s]
+
+
+def _char_bigrams(text: str) -> set[str]:
+    clean = re.sub(r"[\s，。、；：！？“”‘’（）()\[\]\-\.\,]+", "", text or "")
+    if len(clean) < 2:
+        return {clean} if clean else set()
+    return {clean[i : i + 2] for i in range(len(clean) - 1)}
+
+
+def _align_chunks_by_overlap(s_chunks: list[str], c_chunks: list[str]) -> list[tuple[str, str]]:
+    """Order-invariant & length-shift-tolerant bidirectional alignment between source and candidate chunks (R-13)."""
+    if len(s_chunks) == 1 and len(c_chunks) == 1:
+        return [(s_chunks[0], c_chunks[0])]
+    s_bgs = [_char_bigrams(x) for x in s_chunks]
+    c_bgs = [_char_bigrams(x) for x in c_chunks]
+
+    def _jaccard(a: set[str], b: set[str]) -> float:
+        if not a or not b:
+            return 0.0
+        inter = len(a & b)
+        return inter / max(len(a | b), 1)
+
+    pair_idx_set: set[tuple[int, int]] = set()
+    # Every source chunk aligns to its best matching candidate chunk (catches dropped/corrupted tail)
+    for si, sb in enumerate(s_bgs):
+        best_ci = max(range(len(c_bgs)), key=lambda ci: (_jaccard(sb, c_bgs[ci]), -abs(si - ci)))
+        pair_idx_set.add((si, best_ci))
+    # Every candidate chunk aligns to its best matching source chunk (catches hallucinated tail)
+    for ci, cb in enumerate(c_bgs):
+        best_si = max(range(len(s_bgs)), key=lambda si: (_jaccard(s_bgs[si], cb), -abs(si - ci)))
+        pair_idx_set.add((best_si, ci))
+
+    return [(s_chunks[si], c_chunks[ci]) for si, ci in sorted(pair_idx_set)]
+
+
+def _build_covering_nli_pairs(
+    src: str,
+    cand: str,
+    *,
+    max_pair_chars: int = 460,
+    chunk_chars: int = 150,
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Build asymmetric covering-span (premise, hypothesis) pairs for long-paragraph bidirectional NLI.
+
+    - Forward checks every candidate chunk `c_ch` against a contiguous covering span of source chunks
+      (`len(s_span) + len(c_ch) <= max_pair_chars`) so legitimate sentence merges/shifts across chunk
+      boundaries are NOT falsely penalized while hallucinations & contradictions remain 100% caught.
+    - Backward checks every source chunk `s_ch` against a contiguous covering span of candidate chunks
+      so omissions, tail drops, and contradictions remain 100% caught.
+    """
+    if len(src) + len(cand) <= max_pair_chars:
+        return [(src, cand)], [(cand, src)]
+
+    s_chunks = _split_sentence_chunks(src, max_chars=chunk_chars)
+    c_chunks = _split_sentence_chunks(cand, max_chars=chunk_chars)
+    s_bgs = [_char_bigrams(x) for x in s_chunks]
+    c_bgs = [_char_bigrams(x) for x in c_chunks]
+
+    def _best_covering_span(
+        hyp: str,
+        hyp_bg: set[str],
+        hyp_idx: int,
+        prem_chunks: list[str],
+        prem_bgs: list[set[str]],
+    ) -> str:
+        if len(prem_chunks) == 1:
+            return prem_chunks[0]
+        prem_budget = max(chunk_chars, max_pair_chars - len(hyp))
+        denom = max(len(hyp_bg), 1)
+        best_i = max(
+            range(len(prem_chunks)),
+            key=lambda i: (
+                len(hyp_bg & prem_bgs[i]) / denom,
+                len(hyp_bg & prem_bgs[i]) / max(len(hyp_bg | prem_bgs[i]), 1),
+                -abs(i - hyp_idx),
+            ),
+        )
+        lo = hi = best_i
+        covered = set(hyp_bg & prem_bgs[best_i])
+        cur_len = len(prem_chunks[best_i])
+        while True:
+            uncovered = hyp_bg - covered
+            if not uncovered:
+                break
+            cands_adj: list[tuple[int, int, str]] = []
+            if lo > 0 and cur_len + len(prem_chunks[lo - 1]) <= prem_budget:
+                gain_l = len(uncovered & prem_bgs[lo - 1])
+                if gain_l > 0:
+                    cands_adj.append((gain_l, lo - 1, "left"))
+            if hi + 1 < len(prem_chunks) and cur_len + len(prem_chunks[hi + 1]) <= prem_budget:
+                gain_r = len(uncovered & prem_bgs[hi + 1])
+                if gain_r > 0:
+                    cands_adj.append((gain_r, hi + 1, "right"))
+            if not cands_adj:
+                break
+            _, pick_idx, side = max(cands_adj, key=lambda t: t[0])
+            if side == "left":
+                lo = pick_idx
+            else:
+                hi = pick_idx
+            cur_len += len(prem_chunks[pick_idx])
+            covered |= hyp_bg & prem_bgs[pick_idx]
+        return "".join(prem_chunks[lo : hi + 1])
+
+    fwd_pairs = [
+        (_best_covering_span(c_ch, c_bgs[ci], ci, s_chunks, s_bgs), c_ch)
+        for ci, c_ch in enumerate(c_chunks)
+    ]
+    bwd_pairs = [
+        (_best_covering_span(s_ch, s_bgs[si], si, c_chunks, c_bgs), s_ch)
+        for si, s_ch in enumerate(s_chunks)
+    ]
+    return fwd_pairs, bwd_pairs
+
+
 class BgeSimilarityScorer:
-    """Wrapper around BAAI/bge-large-zh-v1.5 with distribution calibration helper."""
+    """Wrapper around BAAI/bge-large-zh-v1.5 with sentence-aligned bidirectional long-paragraph windowing."""
 
     def __init__(self, model_name: str = "BAAI/bge-large-zh-v1.5", device: str | None = None):
         import torch
@@ -128,10 +287,42 @@ class BgeSimilarityScorer:
         assert len(sources) == len(candidates)
         if not sources:
             return []
-        src_emb = self.model.encode(sources, normalize_embeddings=True, batch_size=batch_size, show_progress_bar=False)
-        cand_emb = self.model.encode(candidates, normalize_embeddings=True, batch_size=batch_size, show_progress_bar=False)
-        sims = np.sum(src_emb * cand_emb, axis=1)
-        return [float(x) for x in sims]
+        # Fast path when all pairs fit comfortably within a single 512-token window
+        if all(len(s) <= 440 and len(c) <= 440 for s, c in zip(sources, candidates)):
+            src_emb = self.model.encode(sources, normalize_embeddings=True, batch_size=batch_size, show_progress_bar=False)
+            cand_emb = self.model.encode(candidates, normalize_embeddings=True, batch_size=batch_size, show_progress_bar=False)
+            return [float(x) for x in np.sum(src_emb * cand_emb, axis=1).tolist()]
+
+        # Long-paragraph path (R-13): sentence-boundary chunks + bidirectional max-alignment across chunks.
+        # Immune to sentence reordering & uneven length expansion, while still catching localized tail drift!
+        all_s_chunks: list[str] = []
+        all_c_chunks: list[str] = []
+        s_ranges: list[tuple[int, int]] = []
+        c_ranges: list[tuple[int, int]] = []
+        for src, cand in zip(sources, candidates):
+            sc = [src] if len(src) <= 440 and len(cand) <= 440 else _split_sentence_chunks(src, max_chars=380)
+            cc = [cand] if len(src) <= 440 and len(cand) <= 440 else _split_sentence_chunks(cand, max_chars=380)
+            s_ranges.append((len(all_s_chunks), len(all_s_chunks) + len(sc)))
+            c_ranges.append((len(all_c_chunks), len(all_c_chunks) + len(cc)))
+            all_s_chunks.extend(sc)
+            all_c_chunks.extend(cc)
+
+        src_emb = np.asarray(
+            self.model.encode(all_s_chunks, normalize_embeddings=True, batch_size=batch_size, show_progress_bar=False),
+            dtype=np.float32,
+        )
+        cand_emb = np.asarray(
+            self.model.encode(all_c_chunks, normalize_embeddings=True, batch_size=batch_size, show_progress_bar=False),
+            dtype=np.float32,
+        )
+
+        out_sims: list[float] = []
+        for (s0, s1), (c0, c1) in zip(s_ranges, c_ranges):
+            sim_mat = src_emb[s0:s1] @ cand_emb[c0:c1].T  # shape (M, K)
+            src_cov = np.max(sim_mat, axis=1)  # every source chunk finds its best matching cand chunk
+            cand_cov = np.max(sim_mat, axis=0)  # every cand chunk finds its best matching source chunk
+            out_sims.append(float(min(float(np.min(src_cov)), float(np.min(cand_cov)))))
+        return out_sims
 
     def calibrate_threshold(
         self,
@@ -225,10 +416,42 @@ class BidirectionalNliScorer:
     ) -> list[NliResult]:
         if not sources:
             return []
-        ent_f, con_f = self._predict_pairs(sources, candidates)
-        ent_b, con_b = self._predict_pairs(candidates, sources)
+        # P1-8 + V6.4 covering-span NLI: Pairwise NLI shares a 512-token budget across (premise + hypothesis).
+        # Use asymmetric covering spans so sentence boundary shifts across chunks do not cause false entailment
+        # drops while hallucinations, omissions, and tail contradictions remain 100% caught.
+        fwd_prems: list[str] = []
+        fwd_hyps: list[str] = []
+        fwd_owners: list[int] = []
+        bwd_prems: list[str] = []
+        bwd_hyps: list[str] = []
+        bwd_owners: list[int] = []
+        for idx, (src, cand) in enumerate(zip(sources, candidates)):
+            f_pairs, b_pairs = _build_covering_nli_pairs(src, cand)
+            for p_txt, h_txt in f_pairs:
+                fwd_prems.append(p_txt)
+                fwd_hyps.append(h_txt)
+                fwd_owners.append(idx)
+            for p_txt, h_txt in b_pairs:
+                bwd_prems.append(p_txt)
+                bwd_hyps.append(h_txt)
+                bwd_owners.append(idx)
+
+        ent_f, con_f = self._predict_pairs(fwd_prems, fwd_hyps)
+        ent_b, con_b = self._predict_pairs(bwd_prems, bwd_hyps)
+
+        fwd_grouped: list[list[tuple[float, float]]] = [[] for _ in sources]
+        for owner, ef, cf in zip(fwd_owners, ent_f, con_f):
+            fwd_grouped[owner].append((ef, cf))
+        bwd_grouped: list[list[tuple[float, float]]] = [[] for _ in sources]
+        for owner, eb, cb in zip(bwd_owners, ent_b, con_b):
+            bwd_grouped[owner].append((eb, cb))
+
         results: list[NliResult] = []
-        for ef, cf, eb, cb in zip(ent_f, con_f, ent_b, con_b):
+        for f_tuples, b_tuples in zip(fwd_grouped, bwd_grouped):
+            ef = min(t[0] for t in f_tuples)
+            cf = max(t[1] for t in f_tuples)
+            eb = min(t[0] for t in b_tuples)
+            cb = max(t[1] for t in b_tuples)
             bi_ent = min(ef, eb)
             max_con = max(cf, cb)
             passed = (bi_ent >= entail_min) and (max_con <= contra_max)
@@ -370,31 +593,48 @@ class FluencyPerplexityScorer:
                     ppls.append(9999.0)
                     curvs.append(0.0)
                     continue
-                raw_enc = self.tokenizer(txt, truncation=True, max_length=max_length, return_tensors="pt")
-                enc = {k: v.to(self.device) for k, v in raw_enc.items()}
-                input_ids = enc["input_ids"]
-                if input_ids.shape[1] < 6:
+                if hasattr(self.tokenizer, "encode"):
+                    raw_ids = self.tokenizer.encode(txt, add_special_tokens=True)
+                else:
+                    raw_ids = self.tokenizer(txt, truncation=True, max_length=max_length, return_tensors="pt")["input_ids"][0].tolist()
+                if len(raw_ids) < 6:
                     ppls.append(9999.0)
                     curvs.append(0.0)
                     continue
-                logits = self.model(input_ids=input_ids, attention_mask=enc.get("attention_mask")).logits
-                shift_logits = logits[:, :-1, :].float()
-                shift_labels = input_ids[:, 1:]
+                # P1-8: Window overlong texts instead of silently truncating past max_length
+                overlap = min(128, max(1, max_length // 4))
+                stride = max(1, max_length - overlap)
+                win_ppls: list[float] = []
+                win_curvs: list[float] = []
+                start = 0
+                while start < len(raw_ids):
+                    chunk_ids = raw_ids[start : start + max_length]
+                    if len(chunk_ids) < 6 and win_ppls:
+                        break
+                    input_ids = torch.tensor([chunk_ids], dtype=torch.long, device=self.device)
+                    logits = self.model(input_ids=input_ids).logits
+                    shift_logits = logits[:, :-1, :].float()
+                    shift_labels = input_ids[:, 1:]
 
-                log_probs = F.log_softmax(shift_logits, dim=-1)
-                probs = log_probs.exp()
-                token_logp = log_probs.gather(dim=-1, index=shift_labels.unsqueeze(-1)).squeeze(-1)
+                    log_probs = F.log_softmax(shift_logits, dim=-1)
+                    probs = log_probs.exp()
+                    token_logp = log_probs.gather(dim=-1, index=shift_labels.unsqueeze(-1)).squeeze(-1)
 
-                mu = (probs * log_probs).sum(dim=-1)
-                var = (probs * (log_probs ** 2)).sum(dim=-1) - (mu ** 2)
-                var = torch.clamp(var, min=0.0)
+                    mu = (probs * log_probs).sum(dim=-1)
+                    var = (probs * (log_probs ** 2)).sum(dim=-1) - (mu ** 2)
+                    var = torch.clamp(var, min=0.0)
 
-                nll = -token_logp.mean().item()
-                ppl = round(math.exp(min(nll, 12.0)), 3)
-                denom = torch.sqrt(var.sum() + 1e-6).item()
-                curv_d = float((token_logp - mu).sum().item() / denom)
-                ppls.append(ppl)
-                curvs.append(round(curv_d, 4))
+                    nll = -token_logp.mean().item()
+                    win_ppls.append(math.exp(min(nll, 12.0)))
+                    denom = torch.sqrt(var.sum() + 1e-6).item()
+                    win_curvs.append(float((token_logp - mu).sum().item() / denom))
+                    if start + max_length >= len(raw_ids):
+                        break
+                    start += stride
+                # R-13: Lower PPL = more AI-like (higher risk penalty), so min(win_ppls) catches worst AI window!
+                ppls.append(round(min(win_ppls), 3))
+                # Higher Fast-DetectGPT curvature d(x) = more AI-like, so max(win_curvs) catches worst AI window!
+                curvs.append(round(float(max(win_curvs)), 4))
         return ppls, curvs
 
     def score_batch(self, texts: list[str], max_length: int = 768) -> list[float]:

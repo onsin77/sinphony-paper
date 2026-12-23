@@ -25,6 +25,10 @@ user_data/
 *.gguf
 *.safetensors
 
-# Private working documents
+# Private working documents & local IDE/audit scratch files
+.workbuddy/
+CODE_REVIEW_ISSUES*.md
+REPO_UNDERSTANDING.txt
+V6_*_AUDIT_REPORT.txt
 USER_ACTION_CHECKLIST.md
 维普学术论文降AIGC率模型训练可落地方案_5070_8GB_修订落地版.docx

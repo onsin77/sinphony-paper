@@ -3,6 +3,7 @@ param(
     [string]$OutputDocx = "",
     [ValidateSet("conservative", "balanced", "deep")][string]$Mode = "deep",
     [ValidateSet("cascade", "local", "api")][string]$Engine = "cascade",
+    [ValidateSet("auto", "llama_cpp", "transformers")][string]$LocalBackend = "auto",
     [ValidateSet("off", "merge", "full")][string]$ZhuqueEval = "merge",
     [int]$ZhuqueBudget = 60000,
     [double]$ZhuqueTargetPct = 30.0,
@@ -20,16 +21,17 @@ $Script = Join-Path $Root "scripts\release_deaigc.py"
 
 if ([string]::IsNullOrWhiteSpace($OutputDocx)) {
     $Base = [System.IO.Path]::GetFileNameWithoutExtension($InputDocx)
-    $OutDir = Join-Path $Root "exports\sinphony_v14"
+    $OutDir = Join-Path $Root "exports\sinphony_v16"
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     $OutputDocx = Join-Path $OutDir "${Base}_Sinphony_${Mode}.docx"
 }
 
-Write-Host "[Sinphony Paper v1.4] Input : $InputDocx" -ForegroundColor Magenta
-Write-Host "[Sinphony Paper v1.4] Output: $OutputDocx"
-Write-Host "[Sinphony Paper v1.4] Mode  : $Mode | Engine: $Engine | Zhuque: $ZhuqueEval (target<=${ZhuqueTargetPct}%, maxRounds=$ZhuqueMaxRounds) | FactCheck: $(-not $NoFactCheck)"
+Write-Host "[Sinphony Paper v1.6] Input : $InputDocx" -ForegroundColor Magenta
+Write-Host "[Sinphony Paper v1.6] Output: $OutputDocx"
+Write-Host "[Sinphony Paper v1.6] Mode  : $Mode | Engine: $Engine | Backend: $LocalBackend | Zhuque: $ZhuqueEval (target<=${ZhuqueTargetPct}%, maxRounds=$ZhuqueMaxRounds) | FactCheck: $(-not $NoFactCheck)"
 
 $ExtraArgs = @(
+    "--local-backend", $LocalBackend,
     "--zhuque-eval", $ZhuqueEval,
     "--zhuque-budget", "$ZhuqueBudget",
     "--zhuque-target-pct", "$ZhuqueTargetPct",
@@ -42,4 +44,4 @@ if ($Resume) { $ExtraArgs += "--resume" }
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
-Write-Host "[Sinphony Paper v1.4] Done! Open *_diff_report.html to inspect paragraph diffs & Tencent Zhuque closed-loop results." -ForegroundColor Green
+Write-Host "[Sinphony Paper v1.6] Done! Open *_diff_report.html to inspect paragraph diffs & Tencent Zhuque closed-loop results." -ForegroundColor Green

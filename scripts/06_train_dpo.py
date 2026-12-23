@@ -12,11 +12,14 @@ Fixes Review items 2.1 and 2.6:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import inspect
 import json
+import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -39,15 +42,109 @@ from src.runtime import (
 )
 
 
+class MarginEarlyStopTracker:
+    """Pure-Python state machine to prevent DPO reward-margin collapse (e.g., V6.1 margin=7.70).
+
+    Triggers once `rewards/margins >= target_margin` for `patience` consecutive logged steps
+    after `min_steps`, preserving multi-candidate sampling diversity.
+    """
+
+    def __init__(self, target_margin: float, min_steps: int = 15, patience: int = 2) -> None:
+        self.target_margin = float(target_margin)
+        self.min_steps = max(1, int(min_steps))
+        self.patience = max(1, int(patience))
+        self.consecutive_hits = 0
+        self.triggered = False
+        self.stopped_step: int | None = None
+        self.stopped_margin: float | None = None
+
+    def update(self, step: int, logs: dict[str, Any] | None) -> bool:
+        if self.target_margin <= 0 or self.triggered or not logs:
+            return False
+        if "rewards/margins" not in logs or logs["rewards/margins"] is None:
+            return False
+        margin = float(logs["rewards/margins"])
+        if step < self.min_steps:
+            return False
+        if margin >= self.target_margin:
+            self.consecutive_hits += 1
+            if self.consecutive_hits >= self.patience:
+                self.triggered = True
+                self.stopped_step = int(step)
+                self.stopped_margin = round(margin, 4)
+                return True
+        else:
+            self.consecutive_hits = 0
+        return False
+
+
+def build_margin_early_stopping_callback(tracker: MarginEarlyStopTracker) -> Any:
+    """Wrap MarginEarlyStopTracker as a HuggingFace TrainerCallback."""
+    from transformers import TrainerCallback
+
+    class _MarginEarlyStopCallback(TrainerCallback):
+        def on_log(self, args, state, control, logs=None, **kwargs):
+            if tracker.update(int(getattr(state, "global_step", 0)), logs):
+                print(
+                    f"[DPO MarginGuard] Stopping cleanly at step={tracker.stopped_step} "
+                    f"(rewards/margins={tracker.stopped_margin} >= target={tracker.target_margin} "
+                    f"for {tracker.patience} consecutive logs)",
+                    flush=True,
+                )
+                control.should_save = True
+                control.should_training_stop = True
+            return control
+
+    return _MarginEarlyStopCallback()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train 4-bit DPO with SFT reference adapter anchoring")
     parser.add_argument("--config", default=str(PROJECT_ROOT / "configs" / "default_config.yaml"))
     parser.add_argument("--sft-lora", default="checkpoints/sft_qwen3_4b/final_lora")
     parser.add_argument("--data", default="data/dpo_train.jsonl")
     parser.add_argument("--output-dir", default="checkpoints/dpo_qwen3_4b")
+    parser.add_argument("--metrics-out", default="")
     parser.add_argument("--backend", default="auto", choices=["auto", "hf", "unsloth"])
     parser.add_argument("--epochs", type=float, default=0.0)
     parser.add_argument("--max-steps", type=int, default=-1)
+    parser.add_argument("--beta", type=float, default=0.0, help="Optional DPO beta override (0 = use config)")
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        default=0.0,
+        help="Optional DPO learning rate override (0 = use config)",
+    )
+    parser.add_argument(
+        "--save-steps",
+        type=int,
+        default=0,
+        help="Optional checkpoint save_steps override (0 = use config; e.g., 20 for healthy-margin snapshots)",
+    )
+    parser.add_argument(
+        "--save-total-limit",
+        type=int,
+        default=0,
+        help="Optional save_total_limit override (0 = use config)",
+    )
+    parser.add_argument(
+        "--target-margin-stop",
+        type=float,
+        default=0.0,
+        help="Stop DPO cleanly once rewards/margins >= target for --margin-patience logs (0 = disabled; V6.2 recommends 2.8-3.2)",
+    )
+    parser.add_argument(
+        "--min-steps-before-margin-stop",
+        type=int,
+        default=15,
+        help="Minimum global_step before margin early stopping can trigger",
+    )
+    parser.add_argument(
+        "--margin-patience",
+        type=int,
+        default=2,
+        help="Consecutive log hits >= --target-margin-stop required before stopping",
+    )
     args = parser.parse_args()
 
     import torch
@@ -65,6 +162,14 @@ def main() -> None:
     max_length = int(dpo_cfg["max_length"])
     max_prompt_length = int(dpo_cfg["max_prompt_length"])
     epochs = args.epochs if args.epochs > 0 else float(dpo_cfg["num_train_epochs"])
+    beta = float(args.beta if args.beta > 0 else dpo_cfg["beta"])
+    learning_rate = float(
+        args.learning_rate if args.learning_rate > 0 else dpo_cfg["learning_rate"]
+    )
+    save_steps = int(args.save_steps if args.save_steps > 0 else dpo_cfg["save_steps"])
+    save_total_limit = int(args.save_total_limit if args.save_total_limit > 0 else dpo_cfg["save_total_limit"])
+    per_device_bs = int(dpo_cfg["per_device_train_batch_size"])
+    grad_accum = int(dpo_cfg["gradient_accumulation_steps"])
 
     t0 = time.perf_counter()
     reset_peak_vram()
@@ -128,24 +233,24 @@ def main() -> None:
 
     cfg_kwargs = dict(
         output_dir=str(out_dir),
-        beta=float(dpo_cfg["beta"]),
+        beta=beta,
         max_length=max_length,
         max_prompt_length=max_prompt_length,
         precompute_ref_log_probs=True,
         precompute_ref_batch_size=1,
-        per_device_train_batch_size=int(dpo_cfg["per_device_train_batch_size"]),
-        gradient_accumulation_steps=int(dpo_cfg["gradient_accumulation_steps"]),
+        per_device_train_batch_size=per_device_bs,
+        gradient_accumulation_steps=grad_accum,
         num_train_epochs=epochs,
         max_steps=args.max_steps,
-        learning_rate=float(dpo_cfg["learning_rate"]),
+        learning_rate=learning_rate,
         lr_scheduler_type="cosine",
         warmup_ratio=float(dpo_cfg["warmup_ratio"]),
         optim="adamw_bnb_8bit",
         bf16=use_bf16,
         fp16=not use_bf16,
         logging_steps=int(dpo_cfg["logging_steps"]),
-        save_steps=int(dpo_cfg["save_steps"]),
-        save_total_limit=int(dpo_cfg["save_total_limit"]),
+        save_steps=save_steps,
+        save_total_limit=save_total_limit,
         dataloader_num_workers=default_num_workers(),
         report_to="none",
         seed=42,
@@ -154,11 +259,25 @@ def main() -> None:
         ratio = cfg_kwargs.pop("warmup_ratio", 0.1)
         cfg_kwargs["warmup_steps"] = float(ratio)
 
+    callbacks = [build_wddm_empty_cache_callback()]
+    margin_tracker: MarginEarlyStopTracker | None = None
+    if args.target_margin_stop > 0:
+        margin_tracker = MarginEarlyStopTracker(
+            target_margin=float(args.target_margin_stop),
+            min_steps=int(args.min_steps_before_margin_stop),
+            patience=int(args.margin_patience),
+        )
+        callbacks.append(build_margin_early_stopping_callback(margin_tracker))
+        print(
+            f"[DPO] Enabled MarginGuard: target={margin_tracker.target_margin} "
+            f"min_steps={margin_tracker.min_steps} patience={margin_tracker.patience}"
+        )
+
     trainer_kwargs = dict(
         model=model,
         ref_model=None,
         train_dataset=raw_ds,
-        callbacks=[build_wddm_empty_cache_callback()],
+        callbacks=callbacks,
     )
 
     if "model_adapter_name" in dpo_config_params:
@@ -169,6 +288,7 @@ def main() -> None:
         trainer_kwargs["ref_adapter_name"] = "sft_ref"
 
     filtered_cfg_kwargs = {k: v for k, v in cfg_kwargs.items() if k in dpo_config_params}
+    dropped_cfg_keys = sorted(k for k in cfg_kwargs.keys() if k not in dpo_config_params)
     dpo_args = DPOConfig(**filtered_cfg_kwargs)
     trainer_kwargs["args"] = dpo_args
 
@@ -177,7 +297,18 @@ def main() -> None:
     elif "tokenizer" in dpo_trainer_params:
         trainer_kwargs["tokenizer"] = tokenizer
 
-    trainer = DPOTrainer(**trainer_kwargs)
+    class _WddmSafeDPOTrainer(DPOTrainer):
+        """Flush PyTorch CUDA cache after each precompute_ref_log_probs batch to prevent WDDM VRAM paging."""
+
+        def compute_ref_log_probs(self, model, inputs):
+            out = super().compute_ref_log_probs(model, inputs)
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            return out
+
+    trainer = _WddmSafeDPOTrainer(**trainer_kwargs)
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
     # Verify reference adapter actually exists and is frozen (not falling back to raw un-tuned Qwen)
     ref_adapter_present = "ref" in getattr(model, "peft_config", {}) or "sft_ref" in getattr(model, "peft_config", {})
@@ -206,27 +337,77 @@ def main() -> None:
             shutil.move(str(f), str(final_dir / f.name))
         nested_dir.rmdir()
     tokenizer.save_pretrained(str(final_dir))
+    try:
+        trainer.state.save_to_json(str(final_dir / "trainer_state.json"))
+    except Exception:
+        pass
 
     vram = get_vram_stats()
     elapsed = round(time.perf_counter() - t0, 2)
     log_hist = [x for x in trainer.state.log_history if "rewards/margins" in x]
     first_margin = log_hist[0]["rewards/margins"] if log_hist else None
     last_margin = log_hist[-1]["rewards/margins"] if log_hist else None
+    last_margin_step = int(log_hist[-1].get("step", 0)) if log_hist else None
+    last_5_margin_logs = [
+        {
+            "step": int(x.get("step", 0)),
+            "loss": round(float(x["loss"]), 4) if "loss" in x and x["loss"] is not None else None,
+            "margin": round(float(x["rewards/margins"]), 4),
+        }
+        for x in log_hist[-5:]
+    ]
+    git_head = "unknown"
+    git_dirty: bool | None = None
+    try:
+        git_head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(PROJECT_ROOT), text=True, stderr=subprocess.DEVNULL).strip()
+        git_dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=str(PROJECT_ROOT), text=True, stderr=subprocess.DEVNULL).strip())
+    except Exception:
+        pass
 
     metrics = {
         "backend": backend_used,
         "base_model": model_used,
         "peft_adapters_used": list(model.peft_config.keys()),
+        "sft_lora": str(args.sft_lora),
+        "data_path": str(args.data),
+        "data_sha256": hashlib.sha256(data_path.read_bytes()).hexdigest() if data_path.is_file() else "",
+        "git_head": git_head,
+        "git_dirty": git_dirty,
         "train_samples": len(raw_ds),
         "epochs": epochs,
+        "max_steps": int(args.max_steps),
+        "beta": beta,
+        "learning_rate": learning_rate,
+        "seed": 42,
+        "effective_batch_size": per_device_bs * grad_accum,
+        "max_length": max_length,
+        "max_prompt_length_requested": max_prompt_length,
+        "max_prompt_length_applied_by_trl": filtered_cfg_kwargs.get("max_prompt_length"),
+        "dropped_dpo_config_keys": dropped_cfg_keys,
+        "save_steps": save_steps,
+        "save_total_limit": save_total_limit,
+        "target_margin_stop": float(args.target_margin_stop),
+        "min_steps_before_margin_stop": int(args.min_steps_before_margin_stop),
+        "margin_patience": int(args.margin_patience),
+        "stopped_by_margin_guard": bool(margin_tracker.triggered) if margin_tracker is not None else False,
+        "stopped_step": margin_tracker.stopped_step if margin_tracker is not None else None,
+        "stopped_margin": margin_tracker.stopped_margin if margin_tracker is not None else None,
+        "global_step": int(getattr(trainer.state, "global_step", 0)),
         "train_loss": round(float(train_result.training_loss), 4),
         "first_logged_margin": round(float(first_margin), 4) if first_margin is not None else None,
         "last_logged_margin": round(float(last_margin), 4) if last_margin is not None else None,
+        "last_logged_margin_step": last_margin_step,
+        "last_5_margin_logs": last_5_margin_logs,
+        "final_trainer_state_json": str(final_dir / "trainer_state.json"),
         "elapsed_sec": elapsed,
         "peak_vram_gb": vram["max_allocated_gb"],
         "output_dir": str(final_dir),
     }
-    rep_p = resolve_path(cfg["paths"]["reports_dir"], PROJECT_ROOT) / "dpo_train_metrics.json"
+    rep_p = (
+        resolve_path(args.metrics_out, PROJECT_ROOT)
+        if args.metrics_out
+        else resolve_path(cfg["paths"]["reports_dir"], PROJECT_ROOT) / "dpo_train_metrics.json"
+    )
     rep_p.parent.mkdir(parents=True, exist_ok=True)
     rep_p.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[DPO] Done: {json.dumps(metrics, ensure_ascii=False)}")

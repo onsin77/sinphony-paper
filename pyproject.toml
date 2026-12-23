@@ -1,23 +1,22 @@
 [project]
 name = "sinphony-paper"
-version = "1.4.0"
-description = "Sinphony Paper — Anti-rebound Chinese academic paper de-AIGC studio with DeepSeek multi-seed restructuring, local Qwen3-4B V5 de-fingerprinting, and Tencent Zhuque closed-loop refinement."
+version = "1.6.0"
+description = "Sinphony Paper — Traceable Chinese academic paper de-AIGC & fact-audit workbench with DeepSeek multi-seed restructuring, local Qwen3-4B V6.4-ckpt50 (GGUF llama.cpp / Transformers) de-fingerprinting, V6 cross-discipline proxy, and Tencent Zhuque closed-loop refinement."
 requires-python = ">=3.11,<3.14"
 readme = "README.md"
 license = { text = "MIT" }
 dependencies = [
     "accelerate",
-    "bitsandbytes",
     "datasets",
     "huggingface_hub",
     "numpy",
     "peft",
     "pymupdf",
-    "pytest",
     "python-docx",
     "pyyaml",
     "safetensors",
     "scikit-learn",
+    "scipy",
     "sentence-transformers",
     "torch",
     "torchvision",
@@ -25,8 +24,9 @@ dependencies = [
     "trl",
 ]
 
-[project.scripts]
-sinphony-paper = "app.sinphony_server:main"
+[project.optional-dependencies]
+cuda = ["bitsandbytes"]
+dev = ["pytest", "ruff"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

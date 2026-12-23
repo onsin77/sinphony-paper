@@ -1,0 +1,310 @@
+{
+  "metadata": {
+    "note": "Sanitized summary-only engineering snapshot of a single unseen 35-paragraph Chinese review manuscript (no manuscript text, no local filesystem paths, no personal identifiers). Captured during pre-hardening v1.5 development on top of base commit 26e3f36; NOT an independent multi-discipline blind benchmark (see COMPLIANCE.md Section 5).",
+    "base_commit": "26e3f36",
+    "working_tree_state": "uncommitted v1.5 development snapshot (prior to final R-01..R-24 hardening commit)",
+    "hardware": "NVIDIA RTX 5070 Laptop GPU 8GB (Windows 11)",
+    "cli_flags": "--mode deep --engine cascade --zhuque-eval merge --zhuque-target-pct 30 --zhuque-max-rounds 2",
+    "captured_at": {
+      "armA_transformers": "2026-12-15T22:49:38-08:00",
+      "armB_llama_q8": "2026-12-15T23:57:15-08:00",
+      "phase5b_live_4para": "2026-12-16T00:03:02-08:00"
+    },
+    "docx_ref_field_audit": {
+      "armA_transformers": {
+        "preserved": 84,
+        "total": 88
+      },
+      "armB_llama_q8": {
+        "preserved": 88,
+        "total": 88
+      }
+    }
+  },
+  "armA_transformers_summary": {
+    "release_version": "v1.5-V5-zhuque-closed-loop",
+    "mode": "deep",
+    "engine": "cascade",
+    "local_backend": "transformers",
+    "local_gguf": null,
+    "fact_check_enabled": true,
+    "original_input": "[redacted-local-path]",
+    "input": "[redacted-local-path]",
+    "output": "[redacted-local-path]",
+    "n_paras": 35,
+    "rewritten_count": 33,
+    "skipped_green_count": 1,
+    "high_risk_para_count": 32,
+    "high_risk_rewritten_count": 32,
+    "high_risk_data_verified_count": 32,
+    "unwashed_api_winner_count": 9,
+    "rigid_ok_rate": 1.0,
+    "rewritten_rigid_ok_rate": 1.0,
+    "gate_passed_rate": 0.7714,
+    "rewritten_gate_passed_rate": 0.7576,
+    "fact_audited_count": 33,
+    "fact_verified_pass_count": 32,
+    "fact_tone_review_count": 1,
+    "fact_unverified_count": 0,
+    "fact_unchanged_count": 2,
+    "fact_reverted_count": 0,
+    "fact_failed_count": 0,
+    "fact_verified_pass_rate": 1.0,
+    "fact_audit_pass_rate": 1.0,
+    "output_fact_accuracy_rate": 1.0,
+    "phase4b_triggered": 17,
+    "phase4b_breakdown": {
+      "unwashed_api_winner": 15,
+      "high_risk_keep_original": 2
+    },
+    "phase4b_v5_succeeded": 8,
+    "ascii_cjk_punc_leaks": 0,
+    "orig_v5_mean": 0.8447,
+    "final_v5_mean": 0.2037,
+    "orig_2para_win_mean": 0.8668,
+    "final_2para_win_mean": 0.0883,
+    "mean_bge_sim": 0.9265,
+    "rewritten_mean_bge_sim": 0.9221,
+    "mean_nli_contra": 0.0035,
+    "rewritten_mean_nli_contra": 0.0037,
+    "winner_breakdown": {
+      "keep_green": 1,
+      "keep_original": 1,
+      "local_v5_direct_2": 2,
+      "local_v5_direct_1": 3,
+      "cascade_ds_perspective_shift_to_v5_1": 5,
+      "cascade_ds_anti_verbatim_to_v5_1": 1,
+      "ds_vip_scholar": 2,
+      "wash_r2_v5_alt_2": 1,
+      "wash_r2_v5_t82_2": 1,
+      "cascade_ds_vip_scholar_to_v5_1": 2,
+      "wash_r2_v5_t82_1": 1,
+      "rescue_v5_src_1": 1,
+      "ds_perspective_shift": 1,
+      "wash_r2_v5_alt_1": 1,
+      "ds_anti_verbatim": 2,
+      "r2_diag_invert": 1,
+      "r2_diag_clean": 2,
+      "wash_r2_v5_t70_2": 1,
+      "ds_block_restructure": 1,
+      "cascade_ds_block_restructure_to_v5_1": 2,
+      "wash_r2_v5_t70_1": 1,
+      "rescue_v5_ds1_1": 1,
+      "cascade_ds_perspective_shift_to_v5_2": 1
+    },
+    "zhuque_eval": {
+      "enabled": true,
+      "status": "api_error",
+      "mode": "merge",
+      "whole_doc": null,
+      "per_paragraph": [],
+      "per_paragraph_summary": null,
+      "error": "Zhuque request failed: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)>",
+      "usage": {
+        "session_api_calls": 0,
+        "session_cache_hits": 0,
+        "session_billed_tokens": 0,
+        "max_tokens_budget": 60000
+      }
+    },
+    "deepseek_usage": {
+      "model": "deepseek-chat",
+      "session_api_calls": 228,
+      "session_cache_hits": 12,
+      "session_prompt_tokens": 134041,
+      "session_completion_tokens": 19469,
+      "session_total_tokens": 153510,
+      "max_tokens_budget": 5000000
+    },
+    "elapsed_sec": 4231.63
+  },
+  "armB_llama_q8_summary": {
+    "release_version": "v1.5-V5-zhuque-closed-loop",
+    "mode": "deep",
+    "engine": "cascade",
+    "local_backend": "llama_cpp",
+    "local_gguf": "sinphony_qwen3_4b_v5_clean_Q8_0.gguf",
+    "fact_check_enabled": true,
+    "original_input": "[redacted-local-path]",
+    "input": "[redacted-local-path]",
+    "output": "[redacted-local-path]",
+    "n_paras": 35,
+    "rewritten_count": 32,
+    "skipped_green_count": 1,
+    "high_risk_para_count": 32,
+    "high_risk_rewritten_count": 31,
+    "high_risk_data_verified_count": 31,
+    "unwashed_api_winner_count": 1,
+    "rigid_ok_rate": 1.0,
+    "rewritten_rigid_ok_rate": 1.0,
+    "gate_passed_rate": 0.8571,
+    "rewritten_gate_passed_rate": 0.8438,
+    "fact_audited_count": 32,
+    "fact_verified_pass_count": 32,
+    "fact_tone_review_count": 0,
+    "fact_unverified_count": 0,
+    "fact_unchanged_count": 3,
+    "fact_reverted_count": 0,
+    "fact_failed_count": 0,
+    "fact_verified_pass_rate": 1.0,
+    "fact_audit_pass_rate": 1.0,
+    "output_fact_accuracy_rate": 1.0,
+    "phase4b_triggered": 12,
+    "phase4b_breakdown": {
+      "high_risk_keep_original": 5,
+      "unwashed_api_winner": 7
+    },
+    "phase4b_v5_succeeded": 10,
+    "ascii_cjk_punc_leaks": 0,
+    "orig_v5_mean": 0.8447,
+    "final_v5_mean": 0.1717,
+    "orig_2para_win_mean": 0.8668,
+    "final_2para_win_mean": 0.0552,
+    "mean_bge_sim": 0.9509,
+    "rewritten_mean_bge_sim": 0.9463,
+    "mean_nli_contra": 0.0038,
+    "rewritten_mean_nli_contra": 0.0042,
+    "winner_breakdown": {
+      "keep_green": 1,
+      "keep_original": 2,
+      "rescue_v5_ds1_1": 1,
+      "cascade_ds_vip_scholar_to_v5_2": 2,
+      "cascade_ds_perspective_shift_to_v5_2": 2,
+      "cascade_ds_vip_scholar_to_v5_1": 7,
+      "wash_r2_v5_alt_2": 1,
+      "rescue_v5_ds2_1": 1,
+      "cascade_ds_anti_verbatim_to_v5_2": 1,
+      "local_v5_direct_1": 4,
+      "wash_r2_v5_alt_1": 1,
+      "rescue_v5_src_1": 2,
+      "ds_vip_scholar": 1,
+      "wash_r2_v5_t70_2": 1,
+      "cascade_ds_block_restructure_to_v5_1": 2,
+      "wash_r2_v5_t70_1": 2,
+      "cascade_ds_perspective_shift_to_v5_1": 2,
+      "wash_r2_v5_t82_2": 1,
+      "local_v5_direct_2": 1
+    },
+    "zhuque_eval": {
+      "enabled": true,
+      "status": "ok",
+      "mode": "merge",
+      "whole_doc": {
+        "orig": {
+          "ai_pct": 100.0,
+          "definite_ai_pct": 17.76,
+          "suspected_ai_pct": 82.24,
+          "human_pct": 0.0,
+          "confidence": 0.9999
+        },
+        "final": {
+          "ai_pct": 0.0,
+          "definite_ai_pct": 0.0,
+          "suspected_ai_pct": 0.0,
+          "human_pct": 100.0,
+          "confidence": 0.0263
+        },
+        "delta_ai_pct": -100.0,
+        "delta_confidence": -0.9736,
+        "flagged_windows": [],
+        "flagged_para_indices": [],
+        "total_windows": 1
+      },
+      "per_paragraph": [],
+      "per_paragraph_summary": null,
+      "error": "",
+      "usage": {
+        "session_api_calls": 2,
+        "session_cache_hits": 0,
+        "session_billed_tokens": 18342,
+        "max_tokens_budget": 60000
+      },
+      "refinement": {
+        "enabled": true,
+        "triggered": false,
+        "target_ai_pct": 30.0,
+        "max_rounds": 2,
+        "rounds_executed": 0,
+        "accepted_rounds": 0,
+        "stop_reason": "already_below_target",
+        "last_error": "",
+        "initial_ai_pct": 0.0,
+        "final_ai_pct": 0.0,
+        "refined_para_indices": [],
+        "history": [
+          {
+            "round": 0,
+            "stage": "initial",
+            "ai_pct": 0.0,
+            "human_pct": 100.0,
+            "confidence": 0.0263,
+            "flagged_para_count": 0,
+            "flagged_para_indices": [],
+            "accepted": true
+          }
+        ]
+      }
+    },
+    "deepseek_usage": {
+      "model": "deepseek-chat",
+      "session_api_calls": 238,
+      "session_cache_hits": 7,
+      "session_prompt_tokens": 142283,
+      "session_completion_tokens": 20355,
+      "session_total_tokens": 162638,
+      "max_tokens_budget": 5000000
+    },
+    "elapsed_sec": 486.1
+  },
+  "phase5b_live_4para_result": {
+    "triggered": true,
+    "rounds_executed": 1,
+    "accepted_rounds": 1,
+    "stop_reason": "target_reached",
+    "last_error": "",
+    "initial_ai_pct": 100.0,
+    "final_ai_pct": 0.0,
+    "refined_para_indices": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "history": [
+      {
+        "round": 0,
+        "stage": "initial",
+        "ai_pct": 100.0,
+        "human_pct": 0.0,
+        "confidence": 0.9957,
+        "flagged_para_count": 4,
+        "flagged_para_indices": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "accepted": true
+      },
+      {
+        "round": 1,
+        "stage": "refined",
+        "ai_pct": 0.0,
+        "human_pct": 100.0,
+        "confidence": 0.0965,
+        "drop_ai_pct": 100.0,
+        "targeted_para_count": 4,
+        "updated_para_count": 4,
+        "updated_para_indices": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "flagged_para_count": 0,
+        "accepted": true,
+        "rolled_back": false
+      }
+    ]
+  }
+}

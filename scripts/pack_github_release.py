@@ -1,11 +1,11 @@
 """Sinphony Paper — GitHub Release Packager & Privacy/Secret Gate.
 
 Builds clean, ready-to-publish GitHub Release artifacts in `dist/github_release/`:
-1. `sinphony-paper-v1.3-source.zip`        — Clean repository source bundle (0 secrets, 0 personal paths)
-2. `sinphony-paper-v1.3-lora-v5-clean.zip` — Local Qwen3-4B V5 Clean de-fingerprinting LoRA (~63 MB)
-3. `sinphony-paper-v1.3-proxy-v5-clean.zip`— Local V5 Clean dual-aligned proxy detector (~953 MB)
-4. `SHA256SUMS.txt`                        — SHA-256 checksums for every zip asset
-5. `RELEASE_NOTES.md`                      — Ready-to-paste GitHub Release markdown notes
+1. `sinphony-paper-v1.6-source.zip`          — Clean repository source bundle (0 secrets, 0 personal paths, POSIX +x bits preserved)
+2. `sinphony-paper-v1.6-lora-v64-ckpt50.zip` — Local Qwen3-4B V6.4-ckpt50 de-fingerprinting LoRA (~59 MB)
+3. `sinphony-paper-v1.6-proxy-v6.zip`        — Local V6 cross-discipline Zhuque-distilled proxy detector (~930 MB)
+4. `SHA256SUMS.txt`                          — SHA-256 checksums for every zip asset
+5. `RELEASE_NOTES.md`                        — Ready-to-paste GitHub Release markdown notes
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ from src.runtime import configure_environment
 
 configure_environment(PROJECT_ROOT)
 
-VERSION_TAG = "v1.4"
-FULL_VERSION = "v1.4.0"
+VERSION_TAG = "v1.6"
+FULL_VERSION = "v1.6.0"
 
 SOURCE_ROOT_FILES = [
     ".env.example",
@@ -42,7 +42,7 @@ SOURCE_ROOT_FILES = [
     "run_deaigc.ps1",
 ]
 
-SOURCE_DIRS = ["app", "configs", "scripts", "src", "tests"]
+SOURCE_DIRS = ["app", "configs", "docs", "scripts", "src", "tests"]
 
 EXCLUDED_DIR_NAMES = {"__pycache__", ".pytest_cache", ".git", ".venv", ".cache"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".pyd", ".tmp", ".log"}
@@ -117,7 +117,13 @@ def pack_source_zip(project_root: Path, out_zip: Path) -> tuple[int, list[str]]:
     with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for fp in files:
             arcname = fp.relative_to(project_root).as_posix()
-            zf.write(fp, arcname=arcname)
+            # R-17: Preserve POSIX executable bits (+x) on shell scripts even when packed on Windows!
+            zi = zipfile.ZipInfo.from_file(fp, arcname=arcname)
+            zi.create_system = 3  # Unix
+            mode = 0o100755 if fp.suffix.lower() == ".sh" else 0o100644
+            zi.external_attr = (mode & 0xFFFF) << 16
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(zi, fp.read_bytes())
     return len(files), [fp.relative_to(project_root).as_posix() for fp in files]
 
 
@@ -149,16 +155,20 @@ def write_release_notes(out_dir: Path, checksums: list[tuple[str, str, float]]) 
     rows = "\n".join(
         f"| `{fname}` | {size_mb:.1f} MB | `{digest[:16]}...` |" for fname, digest, size_mb in checksums
     )
-    notes = rf"""# 🌸 Sinphony Paper {FULL_VERSION} — V5 Clean Anti-Rebound Release
+    notes = rf"""# 🌸 Sinphony Paper {FULL_VERSION} — V6.4-ckpt50 + V6 Proxy Release
 
-**Sinphony Paper** 是一款面向中文学术论文的无反弹降 AIGC 与腾讯朱雀官方检测工作台，内置**简洁粉色系本地 Web 可视化界面**，用户在本地填写自己的 **DeepSeek** 与 **腾讯朱雀** API Key 即可开箱使用。
+**Sinphony Paper** 是一款面向中文学术论文的可追溯降 AIGC、事实核查与腾讯朱雀闭环审核工作台，内置**简洁粉色系本地 Web 可视化界面**，用户在本地填写自己的 **DeepSeek** 与 **腾讯朱雀** API Key 即可开箱使用。
 
-## 本次发布亮点
+## 本次发布亮点（v1.6.0）
 
-- **腾讯朱雀报告闭环靶向再降（v1.4 新增）**：整篇检测（`is_merge=true`）若 AIGC 率仍高于目标阈值（默认 **`30%`**，界面可调），自动解析朱雀返回的 `segment_labels` 标红窗口并映射回具体段落，仅针对标红段执行跨段节奏重塑 → 本地 V5 洗指纹 → 严格数据核查，并以**单调防反弹回滚**机制保证只降不升（绿灯段锁死不动）。
-- **简洁粉色系 Web GUI**：一键启动 `launch_sinphony.ps1` / `launch_sinphony.sh`，支持拖入 `.docx` / `.pdf`、配置个人 API Key、实时进度与日志、展示朱雀闭环降幅轨迹、内置行内红绿 Diff 审核与下载。
-- **v1.4 无反弹五重引擎**：DeepSeek 多源语义重构 + 强制本地 `Qwen3-4B V5` 洗指纹 + 刚性数据/公式/缩写原子锁 + 只读 DeepSeek 严格数据核查 + 零标点作弊门禁。
-- **跨学科盲测表现**：计算机、农经政策、神经工程 4 篇实测论文腾讯朱雀整篇合并检测（`is_merge=true`）均降至 **`0.0%` AIGC（100% 人工特征）**，终稿事实准确率 **100%**，排版泄露 **`0`**。
+- **默认模型全面升级为 `V6.4-ckpt50 + V6 Proxy`（平滑向下兼容旧版 V5 权重）**：
+  - 在 9 篇 121 段零泄漏跨学科封印盲测（`ai_top_journal / cs_app / data_mining / finance_esg / mgmt_mkt_ecom / psychology`，AI 原稿腾讯朱雀均值 `28.25%`）中，**纯本地零 API 改写模式**即拿下 **9/9 篇全部腾讯朱雀 `0.00%`**（软置信度均值 `0.0259`，对比 V5 基线 `1.19%` / `8/9`），同时高风险原样保留降至 `0`、BGE 语义保真 `0.9607`、NLI 改写段篇均 `0.0081`、刚性数据锁 `100%`、排版/新增幻觉英文/多余空格全为 `0`。
+  - 老用户若暂未下载 v1.6 权重，本地加载器与 Web 界面仍会自动平滑回退至既有 `V5 Clean` 权重目录。
+- **风险分层 NLI 守卫 + 本地引擎只读事实核查修复（`v6.4.2`）**：
+  - 新增按原稿风险分层的 NLI 矛盾上限与平滑排序惩罚，消除低风险 NLI 离群段；
+  - 修复 `--engine local` 模式此前静默跳过 DeepSeek 只读事实核查的问题：开启事实核查且配置 `DEEPSEEK_API_KEY` 时，本地 Qwen3-4B 负责 100% 生成，DeepSeek 仅做只读事实与数据配对核查并支持 Phase 4b 本地低温度自修复；关闭核查（`--no-fact-check`）则严格保持 100% 离线零外发。
+- **GGUF（`Q8_0` / `Q6_K`）+ `llama.cpp` 4 路批处理极速推理**：提供 `V6.4-ckpt50` 的 BF16 无损融合导出器与 `Q8_0` / `Q6_K` 量化方案，并保留 Transformers NF4 回退。
+- **全链路安全与可追溯审核**：`Counter` 多重集刚性数据锁、DOCX 实时文献交叉引用域（`REF _Ref...`）原样保留与 XML 回滚守卫、腾讯朱雀闭环靶向再降、以及可复现的版本化事实审计脚本（`scripts/33_audit_fact_fidelity.py`）。
 
 ## 发布资产清单（请上传至 GitHub Release）
 
@@ -176,11 +186,15 @@ def write_release_notes(out_dir: Path, checksums: list[tuple[str, str, float]]) 
    cd sinphony-paper
    .\scripts\setup_windows_uv.ps1
    ```
-2. 一键在线下载并校验安装 V5 模型权重（或手动下载下方两个 `.zip` 与 `SHA256SUMS.txt` 后用 `--from-dir` 安装）：
+2. 一键在线下载并校验安装 v1.6 模型权重（`V6.4-ckpt50 LoRA` + `V6 Proxy`，亦兼容旧版 v1.5 权重回退）：
    ```powershell
-   .\.venv\Scripts\python.exe scripts\install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.4.0
+   .\.venv\Scripts\python.exe scripts\install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.0
    ```
-3. 启动可视化界面并在右上角填入您自己的 DeepSeek 与腾讯朱雀 API Key：
+3. （可选，推荐 8GB 显卡提速）本地导出 `V6.4-ckpt50` 的 `Q8_0` / `Q6_K` GGUF：
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\export_v5_gguf.py --quants Q8_0 Q6_K
+   ```
+4. 启动可视化界面并在右上角填入您自己的 DeepSeek 与腾讯朱雀 API Key：
    ```powershell
    .\launch_sinphony.ps1
    ```"""
@@ -205,13 +219,13 @@ def build_release_bundle(
     assets.append((src_zip.name, src_zip))
 
     if include_weights:
-        lora_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-lora-v5-clean.zip"
-        n_lora = pack_checkpoint_dir(project_root, "checkpoints/dpo_qwen3_4b_v5_clean/final_lora", lora_zip)
+        lora_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-lora-v64-ckpt50.zip"
+        n_lora = pack_checkpoint_dir(project_root, "checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora", lora_zip)
         print(f"[Pack] {lora_zip.name}: {n_lora} files ({lora_zip.stat().st_size / (1024*1024):.1f} MB)", flush=True)
         assets.append((lora_zip.name, lora_zip))
 
-        proxy_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-proxy-v5-clean.zip"
-        n_proxy = pack_checkpoint_dir(project_root, "checkpoints/vip_proxy_qwen05b_v5_clean/best", proxy_zip)
+        proxy_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-proxy-v6.zip"
+        n_proxy = pack_checkpoint_dir(project_root, "checkpoints/vip_proxy_qwen05b_v6/best", proxy_zip)
         print(f"[Pack] {proxy_zip.name}: {n_proxy} files ({proxy_zip.stat().st_size / (1024*1024):.1f} MB)", flush=True)
         assets.append((proxy_zip.name, proxy_zip))
 

@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import os
 import statistics
+import subprocess
+import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +26,8 @@ from .zhuque_client import (
     ZhuqueClient,
     _load_dotenv_key as _load_zq_key,
 )
+
+_ENV_WRITE_LOCK = threading.Lock()
 
 
 def _mask_key(raw: str | None) -> str:
@@ -62,61 +67,87 @@ def save_api_keys_to_env(
     if zhuque_key is not None:
         updates["MAKERS_MODELS_KEY"] = zhuque_key.strip()
 
-    existing_lines: list[str] = []
-    if env_path.exists():
-        existing_lines = env_path.read_text(encoding="utf-8").splitlines()
+    with _ENV_WRITE_LOCK:
+        existing_lines: list[str] = []
+        if env_path.exists():
+            existing_lines = env_path.read_text(encoding="utf-8").splitlines()
 
-    seen: set[str] = set()
-    new_lines: list[str] = []
-    for raw_line in existing_lines:
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#") or "=" not in stripped:
-            new_lines.append(raw_line)
-            continue
-        k, _ = stripped.split("=", 1)
-        k_clean = k.strip()
-        if k_clean in updates:
-            seen.add(k_clean)
-            val = updates[k_clean]
-            if val:
+        seen: set[str] = set()
+        new_lines: list[str] = []
+        for raw_line in existing_lines:
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#") or "=" not in stripped:
+                new_lines.append(raw_line)
+                continue
+            k, _ = stripped.split("=", 1)
+            k_clean = k.strip()
+            if k_clean in updates:
+                seen.add(k_clean)
+                val = updates[k_clean]
+                if val:
+                    new_lines.append(f"{k_clean}={val}")
+                # If empty string -> omit line (clears key)
+            else:
+                new_lines.append(raw_line)
+
+        for k_clean, val in updates.items():
+            if k_clean not in seen and val:
                 new_lines.append(f"{k_clean}={val}")
-            # If empty string -> omit line (clears key)
-        else:
-            new_lines.append(raw_line)
 
-    for k_clean, val in updates.items():
-        if k_clean not in seen and val:
-            new_lines.append(f"{k_clean}={val}")
+        env_path.parent.mkdir(parents=True, exist_ok=True)
+        content = "\n".join(new_lines).rstrip() + ("\n" if new_lines else "")
+        tmp_path = env_path.with_name(f"{env_path.name}.{uuid.uuid4().hex[:8]}.tmp")
+        tmp_path.write_text(content, encoding="utf-8")
+        try:
+            if os.name != "nt":
+                os.chmod(tmp_path, 0o600)
+        except OSError:
+            pass
+        tmp_path.replace(env_path)
+        try:
+            if os.name != "nt":
+                os.chmod(env_path, 0o600)
+            else:
+                # Best-effort Windows ACL tightening: restrict .env to current user only
+                user = (os.environ.get("USERNAME") or "").strip()
+                domain = (os.environ.get("USERDOMAIN") or "").strip()
+                principal = f"{domain}\\{user}" if (domain and user) else user
+                if principal:
+                    subprocess.run(
+                        ["icacls", str(env_path), "/inheritance:r", "/grant:r", f"{principal}:F"],
+                        capture_output=True,
+                        timeout=5,
+                        check=False,
+                    )
+        except Exception:
+            pass
 
-    env_path.parent.mkdir(parents=True, exist_ok=True)
-    content = "\n".join(new_lines).rstrip() + ("\n" if new_lines else "")
-    env_path.write_text(content, encoding="utf-8")
-
-    # Sync current process environment so child subprocesses & in-process checks see the latest keys immediately
-    for k_clean, val in updates.items():
-        if val:
-            os.environ[k_clean] = val
-        elif k_clean in os.environ:
-            del os.environ[k_clean]
+        # Sync current process environment so child subprocesses & in-process checks see the latest keys immediately
+        for k_clean, val in updates.items():
+            if val:
+                os.environ[k_clean] = val
+            elif k_clean in os.environ:
+                del os.environ[k_clean]
 
     return get_api_key_status(env_path=env_path)
 
 
-def _extract_whole_metrics(resp: dict[str, Any]) -> dict[str, float]:
+def _extract_whole_metrics(resp: dict[str, Any]) -> dict[str, Any]:
     ratios = resp.get("labels_ratio") or {}
     human_r = float(ratios.get("0", 0.0) or 0.0)
     def_ai_r = float(ratios.get("1", 0.0) or 0.0)
     sus_ai_r = float(ratios.get("2", 0.0) or 0.0)
     ai_total_r = def_ai_r + sus_ai_r
     if ai_total_r == 0.0 and human_r == 0.0:
-        # Fallback if gateway omitted labels_ratio
-        conf = float(resp.get("softmax_confidence", 0.0) or 0.0)
+        # Fallback if gateway omitted labels_ratio: never fabricate definite_ai_pct from softmax_confidence
+        conf = max(0.0, min(1.0, float(resp.get("softmax_confidence", 0.0) or 0.0)))
         return {
             "ai_pct": round(conf * 100.0, 2),
-            "definite_ai_pct": round(conf * 100.0, 2),
-            "suspected_ai_pct": 0.0,
+            "definite_ai_pct": 0.0,
+            "suspected_ai_pct": round(conf * 100.0, 2),
             "human_pct": round((1.0 - conf) * 100.0, 2),
             "confidence": round(conf, 4),
+            "labels_ratio_missing": True,
         }
     return {
         "ai_pct": round(ai_total_r * 100.0, 2),
@@ -169,8 +200,12 @@ def extract_flagged_windows_and_paragraphs(
     para_window_conf: dict[int, float] = {}
 
     for seg_i, seg in enumerate(segs):
-        label = int(seg.get("label", 0) or 0)
+        raw_label = seg.get("label")
+        label = int(raw_label) if raw_label is not None else -1
         conf = round(float(seg.get("conf", 0.0) or 0.0), 4)
+        # Explicit label=0 is Human; NEVER flag high-confidence human windows!
+        if label == 0:
+            continue
         if label not in (1, 2) and conf < conf_threshold:
             continue
 
@@ -191,14 +226,23 @@ def extract_flagged_windows_and_paragraphs(
                 matched_paras = []
 
         # Fallback: text overlap if gateway omitted/altered `position`
+        # Require full short para OR two distinct anchors (prefix + middle/tail) to prevent boilerplate prefix collisions (R-20)
         if not matched_paras:
             seg_txt = (seg.get("text") or "").strip()
             if seg_txt:
                 for body_idx, _, _, p_txt in spans:
-                    probe = p_txt[: min(30, len(p_txt))]
-                    seg_probe = seg_txt[: min(30, len(seg_txt))]
-                    if (len(probe) >= 12 and probe in seg_txt) or (len(seg_probe) >= 12 and seg_probe in p_txt):
-                        matched_paras.append(body_idx)
+                    if len(p_txt) <= 48:
+                        if len(p_txt) >= 12 and p_txt in seg_txt:
+                            matched_paras.append(body_idx)
+                    else:
+                        head = p_txt[:32]
+                        mid_i = len(p_txt) // 2
+                        mid = p_txt[mid_i : mid_i + 24]
+                        tail = p_txt[-32:]
+                        if head in seg_txt and ((len(mid) >= 16 and mid in seg_txt) or tail in seg_txt):
+                            matched_paras.append(body_idx)
+                        elif len(seg_txt) >= 32 and seg_txt in p_txt:
+                            matched_paras.append(body_idx)
 
         matched_paras = sorted(set(matched_paras))
         for b_idx in matched_paras:
@@ -266,7 +310,7 @@ def score_whole_doc_with_zhuque(
             "usage": zq.usage_summary(),
         }
     except ZhuqueBudgetExceededError as exc:
-        return {"ok": False, "status": "budget_capped", "error": str(exc), "usage": zq.usage_summary()}
+        return {"ok": False, "status": "local_budget_exceeded", "error": str(exc), "usage": zq.usage_summary()}
     except Exception as exc:
         st, msg = _classify_zhuque_error(exc)
         return {"ok": False, "status": st, "error": msg, "usage": zq.usage_summary()}
@@ -295,6 +339,20 @@ def evaluate_paper_with_zhuque(
     """
     if mode not in ("merge", "full"):
         return {"enabled": False, "status": "disabled", "mode": mode}
+
+    # R-20: Validate full-mode length alignment BEFORE any paid API call!
+    if mode == "full" and len(source_paras) != len(rewritten_paras):
+        return {
+            "enabled": False,
+            "status": "invalid_input",
+            "mode": mode,
+            "whole_doc": None,
+            "per_paragraph": [],
+            "per_paragraph_summary": None,
+            "error": (
+                f"full 模式要求原稿与改写段数一致（{len(source_paras)} vs {len(rewritten_paras)}），已前置拦截（0 Token 消耗）。"
+            ),
+        }
 
     zq = zq_client
     if zq is None:
@@ -328,8 +386,9 @@ def evaluate_paper_with_zhuque(
 
     try:
         orig_whole_resp = zq.classify("\n".join(src_clean), is_merge=True)
-        final_whole_resp = zq.classify("\n".join(rew_clean), is_merge=True)
         orig_m = _extract_whole_metrics(orig_whole_resp)
+        result["partial_orig_whole"] = orig_m
+        final_whole_resp = zq.classify("\n".join(rew_clean), is_merge=True)
         final_m = _extract_whole_metrics(final_whole_resp)
         final_flagged = extract_flagged_windows_and_paragraphs(rewritten_paras, final_whole_resp)
         result["whole_doc"] = {
@@ -341,8 +400,13 @@ def evaluate_paper_with_zhuque(
             "flagged_para_indices": final_flagged["flagged_para_indices"],
             "total_windows": final_flagged["total_windows"],
         }
+        result.pop("partial_orig_whole", None)
 
         if mode == "full":
+            if len(source_paras) != len(rewritten_paras):
+                raise ValueError(
+                    f"source_paras ({len(source_paras)}) and rewritten_paras ({len(rewritten_paras)}) length mismatch in full mode"
+                )
             per_rows: list[dict[str, Any]] = []
             for idx, (sp, rp) in enumerate(zip(source_paras, rewritten_paras)):
                 if not sp.strip() or not rp.strip():
@@ -370,7 +434,7 @@ def evaluate_paper_with_zhuque(
                     "final_pass_rate": round(sum(r["final_conf"] < 0.5 for r in per_rows) / n, 4),
                 }
     except ZhuqueBudgetExceededError as exc:
-        result["status"] = "budget_capped" if result["whole_doc"] is not None else "quota_exceeded"
+        result["status"] = "budget_capped" if result["whole_doc"] is not None else "local_budget_exceeded"
         result["error"] = str(exc)
     except Exception as exc:
         st, msg = _classify_zhuque_error(exc)

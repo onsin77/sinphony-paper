@@ -9,8 +9,10 @@ Fixes Review items 2.3 and 2.6:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import inspect
 import json
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -44,6 +46,7 @@ def main() -> None:
     parser.add_argument("--config", default=str(PROJECT_ROOT / "configs" / "default_config.yaml"))
     parser.add_argument("--data", default="data/sft_train.jsonl")
     parser.add_argument("--output-dir", default="checkpoints/sft_qwen3_4b")
+    parser.add_argument("--metrics-out", default="")
     parser.add_argument("--backend", default="auto", choices=["auto", "hf", "unsloth"])
     parser.add_argument("--epochs", type=float, default=0.0)
     parser.add_argument("--max-steps", type=int, default=-1)
@@ -194,17 +197,41 @@ def main() -> None:
 
     vram = get_vram_stats()
     elapsed = round(time.perf_counter() - t0, 2)
+    git_head = "unknown"
+    git_dirty: bool | None = None
+    try:
+        git_head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(PROJECT_ROOT), text=True, stderr=subprocess.DEVNULL).strip()
+        git_dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=str(PROJECT_ROOT), text=True, stderr=subprocess.DEVNULL).strip())
+    except Exception:
+        pass
     metrics = {
         "backend": backend_used,
         "base_model": model_used,
+        "data_path": str(args.data),
+        "data_sha256": hashlib.sha256(data_path.read_bytes()).hexdigest() if data_path.is_file() else "",
+        "git_head": git_head,
+        "git_dirty": git_dirty,
         "train_samples": len(tok_ds),
         "epochs": epochs,
+        "max_steps": int(args.max_steps),
+        "learning_rate": float(sft_cfg["learning_rate"]),
+        "warmup_ratio": float(sft_cfg.get("warmup_ratio", 0.05)),
+        "lora_r": int(sft_cfg.get("lora_r", 16)),
+        "lora_alpha": int(sft_cfg.get("lora_alpha", 32)),
+        "effective_batch_size": int(sft_cfg["per_device_train_batch_size"]) * int(sft_cfg["gradient_accumulation_steps"]),
+        "max_seq_length": max_seq_len,
+        "seed": 42,
+        "global_step": int(getattr(trainer.state, "global_step", 0)),
         "train_loss": round(float(train_result.training_loss), 4),
         "elapsed_sec": elapsed,
         "peak_vram_gb": vram["max_allocated_gb"],
         "output_dir": str(final_dir),
     }
-    report_p = resolve_path(cfg["paths"]["reports_dir"], PROJECT_ROOT) / "sft_train_metrics.json"
+    report_p = (
+        resolve_path(args.metrics_out, PROJECT_ROOT)
+        if args.metrics_out
+        else resolve_path(cfg["paths"]["reports_dir"], PROJECT_ROOT) / "sft_train_metrics.json"
+    )
     report_p.parent.mkdir(parents=True, exist_ok=True)
     report_p.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[SFT] Finished: {json.dumps(metrics, ensure_ascii=False)}")
