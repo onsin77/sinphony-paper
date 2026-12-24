@@ -4285,7 +4285,7 @@ def test_v641_tiered_nli_cap_and_penalty():
     rel_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rel_mod)
 
-    assert "v6.4.3" in rel_mod.PIPELINE_GATE_VERSION and "nlitier" in rel_mod.PIPELINE_GATE_VERSION and "eqref" in rel_mod.PIPELINE_GATE_VERSION
+    assert "v6.5.0" in rel_mod.PIPELINE_GATE_VERSION and "nlitier" in rel_mod.PIPELINE_GATE_VERSION and "stutter" in rel_mod.PIPELINE_GATE_VERSION and "cotfg" in rel_mod.PIPELINE_GATE_VERSION
     # Low-risk (<0.35): strict 0.06 ceiling (blocks 0.15-0.25 outliers like psychology p#7)
     assert rel_mod.effective_nli_contra_max(0.10, 0.25, use_llm_fact_critic=False) == 0.06
     assert rel_mod.effective_nli_contra_max(0.34, 0.25, use_llm_fact_critic=True) == 0.06
@@ -4551,6 +4551,153 @@ def test_v642_audit_heterogeneous_gate8_floor_tiebreak_and_release_gate(tmp_path
     )
     ok_g, r_g, _ = verify_promotion_artifact(good_art, expected_candidate="v64_ckpt50", expected_pipeline_code_sha256="abc")
     assert ok_g is True and not r_g
+
+    # 5. v6.5.0 deterministic word-stutter / broken-syntax hard gate & CoT-before-Verdict fact_guard parsing
+    from src.auto_deaigc_engine import has_word_stutter_or_broken_syntax
+    from src.fact_guard import FACT_CRITIC_SYSTEM_PROMPT, _parse_fact_json
+
+    assert has_word_stutter_or_broken_syntax("该图神经系统系统具有良好表现。", source="该图神经网络具有良好表现。") is True
+    assert has_word_stutter_or_broken_syntax("检测皮带上皮带撕裂现象。", source="检测传送带纵向撕裂现象。") is True
+    assert has_word_stutter_or_broken_syntax("旨在将多维资源得到有机整合。", source="旨在整合多维资源。") is True
+    assert has_word_stutter_or_broken_syntax("随着技术的兴起，为企业带来挑战。", source="技术兴起给企业带来挑战。") is True
+    assert has_word_stutter_or_broken_syntax("在某一维度达到最大的后保持平稳。", source="在某一维度达到最大值后保持平稳。") is True
+    assert has_word_stutter_or_broken_syntax("本文系统分析了一一对应关系下的模型稳定性。", source="本文分析了对应关系下的稳定性。") is False
+    assert "diffs" in FACT_CRITIC_SYSTEM_PROMPT
+    parsed_cot = _parse_fact_json('{"diffs":"无实质偏差","number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"issue":"OK"}')
+    assert parsed_cot is not None and parsed_cot["number_binding_ok"] is True
+    parsed_legacy = _parse_fact_json('{"number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"issue":"OK"}')
+    assert parsed_legacy is not None and parsed_legacy["number_binding_ok"] is True
+
+
+def test_v65_dataset_builder_and_version_inference() -> None:
+    """Verify V6.5 clean dataset builder preserves placeholders, catches masked leaks cleanly, and infer_model_version parses v65."""
+    import importlib.util
+    import random
+    import re
+
+    rel_p = PROJECT_ROOT / "scripts" / "release_deaigc.py"
+    spec_r = importlib.util.spec_from_file_location("rel_v65_ver_test", str(rel_p))
+    assert spec_r is not None and spec_r.loader is not None
+    rel_mod = importlib.util.module_from_spec(spec_r)
+    spec_r.loader.exec_module(rel_mod)
+    assert rel_mod.infer_model_version(Path("sinphony_qwen3_4b_v65_Q8_0.gguf"), "", "local") == "v6.5"
+    assert rel_mod.infer_model_version(None, "checkpoints/dpo_qwen3_4b_v65/final_lora", "cascade") == "v6.5"
+
+    b_p = PROJECT_ROOT / "scripts" / "34_build_v65_clean_sft_dpo.py"
+    spec_b = importlib.util.spec_from_file_location("build_v65_test", str(b_p))
+    assert spec_b is not None and spec_b.loader is not None
+    bmod = importlib.util.module_from_spec(spec_b)
+    spec_b.loader.exec_module(bmod)
+
+    sample = (
+        "在多模态融合任务中，基于⟦TERM_0⟧的特征交互机制有助于缓解长程依赖退化问题，并在⟦NUM_0⟧个基准数据集上表现出较为稳健的泛化能力。"
+        "进一步实验表明，模型在部分复杂场景下仍受噪声干扰。结合⟦CITE_0⟧的分析框架，后续研究可围绕鲁棒正则化展开优化。"
+    )
+    assert bmod.count_sentences(sample) == 3
+    assert bmod._has_masked_cjk_typography_leak(sample) is False
+    assert bmod._has_masked_cjk_typography_leak(sample + ' "bad"') is True
+
+    rng = random.Random(7)
+    mut = bmod._synthesize_fidelity_defect(sample, rng, allow_stutter=True)
+    assert mut is not None
+    rej, sub = mut
+    assert rej != sample
+    assert sub in {"modality_overclaim", "scope_overclaim", "degree_exaggeration", "qualifier_drop", "broken_hybrid_syntax", "word_stutter"}
+    ph_re = re.compile(r"⟦[^⟦⟧]+⟧")
+    assert ph_re.findall(rej) == ph_re.findall(sample) == ["⟦TERM_0⟧", "⟦NUM_0⟧", "⟦CITE_0⟧"]
+
+
+def test_github_issues_1_and_2_fixes(tmp_path: Path, monkeypatch) -> None:
+    """Regression tests for GitHub Issues #1 and #2: PS 5.1 BOM/uv installer, cache-first HF loading, and live Phase 3 progress."""
+    import os
+    import time
+
+    from app.sinphony_server import SinphonyApp
+    from src.local_llm_backend import LocalV5Generator
+    from src.runtime import is_hf_repo_cached, load_hf_with_cache_first
+
+    # 1. Issue #2 + Issue #1 installer fixes in scripts/setup_windows_uv.ps1
+    ps1_path = PROJECT_ROOT / "scripts" / "setup_windows_uv.ps1"
+    raw = ps1_path.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf"), "setup_windows_uv.ps1 must have UTF-8 BOM for Windows PowerShell 5.1"
+    ps1_text = raw.decode("utf-8-sig")
+    assert '$ErrorActionPreference = "Continue"' in ps1_text
+    assert "--index-strategy unsafe-best-match" in ps1_text
+    assert "$LASTEXITCODE" in ps1_text
+
+    # 2. Issue #1.1: cache-first HF loader never hits network when repo snapshot exists locally, and falls back to mirror when uncached
+    fake_hub = tmp_path / "hf_hub"
+    snap = fake_hub / "models--demo-org--cached-model" / "snapshots" / "rev1"
+    snap.mkdir(parents=True)
+    (snap / "config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("HUGGINGFACE_HUB_CACHE", str(fake_hub))
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    monkeypatch.delenv("HF_ENDPOINT", raising=False)
+
+    assert is_hf_repo_cached("demo-org/cached-model") is True
+    assert is_hf_repo_cached("demo-org/uncached-model") is False
+
+    seen_calls: list[tuple[str, bool, str | None]] = []
+
+    def _cached_loader(name: str, local_files_only: bool = False):
+        seen_calls.append((name, local_files_only, os.environ.get("HF_ENDPOINT")))
+        assert local_files_only is True, "Cached repo must load via local_files_only=True without online calls"
+        return f"loaded:{name}"
+
+    res_cached, resolved_cached = load_hf_with_cache_first(_cached_loader, "demo-org/cached-model")
+    assert res_cached == "loaded:demo-org/cached-model" and resolved_cached == "demo-org/cached-model"
+    assert len(seen_calls) == 1 and seen_calls[0][1] is True
+
+    # Uncached repo fails first online attempt, automatically flips to hf-mirror.com and succeeds
+    online_calls: list[tuple[str, bool, str | None]] = []
+
+    def _mirror_loader(name: str, local_files_only: bool = False):
+        ep = os.environ.get("HF_ENDPOINT")
+        online_calls.append((name, local_files_only, ep))
+        if ep != "https://hf-mirror.com":
+            raise OSError("WinError 10060 simulated timeout")
+        return f"mirror:{name}"
+
+    res_mirror, _ = load_hf_with_cache_first(_mirror_loader, "demo-org/uncached-model")
+    assert res_mirror == "mirror:demo-org/uncached-model"
+    assert len(online_calls) == 2
+    assert online_calls[0][2] is None and online_calls[1][2] == "https://hf-mirror.com"
+
+    # 3. Issue #1.5: live on_request_done callback preserves exact output slot ordering under out-of-order completion
+    gen = LocalV5Generator(backend="llama_cpp", cfg={}, parallel_slots=2)
+    gen._llama_post_json = lambda path, payload, timeout=15: {"tokens": [1, 2, 3]}  # type: ignore[method-assign]
+
+    def _fake_complete(prompt_str: str, max_new: int, temp: float, top_p: float, rep_pen: float, seed=None) -> str:
+        if "REQ0" in prompt_str:
+            time.sleep(0.05)
+            return f"out0_t{temp}"
+        return f"out1_t{temp}"
+
+    gen._llama_complete_once = _fake_complete  # type: ignore[method-assign]
+    done_events: list[int] = []
+    outs = gen.generate_raw_batch(
+        [
+            {"masked_src": "REQ0", "n_seq": 2, "temp": 0.65},
+            {"masked_src": "REQ1", "n_seq": 1, "temp": 0.80},
+        ],
+        on_request_done=done_events.append,
+    )
+    assert outs == [["out0_t0.65", "out0_t0.65"], ["out1_t0.8"]]
+    assert sorted(done_events) == [0, 1]
+    assert done_events[0] == 1  # REQ1 completed first and fired callback live before REQ0 finished!
+
+    # Web UI progress parser recognizes model-ready banner and live per-para counts
+    st_ready, pct_ready = SinphonyApp._infer_progress(
+        "  [Phase 3/4] Local V5 model ready (llama_cpp) — generating candidates for 12 paras...",
+        "",
+        48,
+    )
+    assert "权重就绪" in st_ready and pct_ready == 49
+    st_p3, pct_p3 = SinphonyApp._infer_progress("  [Phase 3/4] Local V5 processed 3/12 paras", st_ready, pct_ready)
+    assert "3/12" in st_p3 and pct_p3 > pct_ready
+
+
+
 
 
 

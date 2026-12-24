@@ -294,32 +294,34 @@ class FactAuditResult:
 
 
 FACT_CRITIC_SYSTEM_PROMPT = (
-    "你是一名极其严格的中文学术期刊审稿事实核查员。请对比【原文】与【改写候选】，只做只读核验，绝不改写文本。\n"
-    "请严格按以下 4 项输出纯 JSON（不要输出任何 Markdown 或多余文字）：\n"
-    "1. number_binding_ok (bool)：所有数字、百分比、统计值(F/p值)、年份/年代、样本量、图表/公式编号（如公式(4)、图2）及文献引用是否仍绑定到与原文完全一致的实验组/条件/对象？"
-    "出现配对错位、遗漏公式/引文编号、年代时序错乱或对象张冠李戴必须判 false；正常语序调整或同义改写判 true。\n"
-    "2. polarity_logic_ok (bool)：否定词、程度与范围限定（如“缓解/改善”不得夸大为“解决”，“可能/有望/可应用于”不得夸大为“必然/有广泛应用”，“较早”不得改为“最早”，“相对有限”不得改为“很小”，“并不完全/不显著/无显著差异”不得反转）"
-    "以及因果、主客体与对比方向是否忠于原意？出现程度拔高、范围偷换、主客颠倒或凭空臆造结论必须判 false。\n"
-    "3. term_accuracy_ok (bool)：专业术语、概念类别、人名、英文缩写、公式符号是否精准无误？"
-    "严禁偷换相近但不同的概念（如“归一化”改为“标准化”、“递延所得税负债”缩为“递延所得税”、“学科”改为“技术”、“现场调研”改为“统计分析”）或混淆指标与操作（如把评估指标误写成处理步骤）；"
-    "正常补写常见中文译名或保留标准缩写判 true。\n"
-    "4. severe_colloquial_or_broken (bool)：是否出现破坏学术严谨度的口语化/聊天体、别字/错字（如“再利用”误作“在利用”）、"
-    "搭配不当（如“用户的电影”“达到最大的后”“无限制的增加”）、缺主语/缺谓语残句或畸形标点（如“，，”）？轻微平实直白的学者表达判 false。\n"
-    "5. issue (string)：若前 3 项全 true 且第 4 项为 false，写 \"OK\"；否则用不超过 35 字精准指出具体错误点。\n"
-    '输出格式：{"number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"issue":"OK"}'
+    "你是一名极其严格的中文学术期刊审稿事实核查员。请逐句对照【原文】与【改写候选】，先做简短差异排查，再给出布尔判定（严禁改写文本）。\n"
+    "请严格按以下字段顺序输出单行纯 JSON（不要 Markdown 代码块或多余文字）：\n"
+    "1. diffs (string)：先用不超过90字逐句核查五类常见改写隐患：①数字/年份/统计量/公式与图表编号/引文是否遗漏或错绑对象；"
+    "②程度、情态与结论强度是否被拔高或明显弱化（如把“缓解/改善”改为“解决”、把“可能/可应用于/旨在”改为“必然/已广泛应用于”、删去“往往/主要/核心”等限定、或把关键动因弱化为一般因素）；"
+    "③专业术语、概念类别、括注双对象范围（如“甲(乙)”被缩为“甲”）或主客体/因果/对比关系是否被偷换、截断或擅添原文未提及的限定条件；"
+    "④是否出现错别字、叠词重复（如“方法方法”“模型中模型”）、口语化、缺主语/缺谓语残句或明显句式杂糅/搭配不当。"
+    "若正常学术同义改写且完全忠实通顺，写“无实质偏差”。\n"
+    "2. number_binding_ok (bool)：所有数字、年份、公式/图表编号、统计值与引文及其绑定对象均准确一致无遗漏。\n"
+    "3. polarity_logic_ok (bool)：逻辑方向、因果强度、情态程度（或然/必然/目标/既成事实）、范围限定与主客体归属完全忠实原意。\n"
+    "4. term_accuracy_ok (bool)：专业术语、概念边界、英文缩写与括注范围均准确无偷换、无截断、无错别字。\n"
+    "5. severe_colloquial_or_broken (bool)：是否出现口语化、叠词重复、残句、缺主语/谓语或明显搭配不当/句式杂糅。\n"
+    "6. issue (string)：若前3个bool全true且第5项为false，写 \"OK\"；否则用不超过35字精准指出首要缺陷。\n"
+    '输出格式：{"diffs":"无实质偏差","number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"issue":"OK"}'
 )
 
 STRICT_HIGH_RISK_FACT_PROMPT = (
     "你是一名极其严谨的中文学术论文高风险段落审稿级事实与数据核查员。下面给出【原文】与【改写候选】。\n"
-    "该段落属于高风险或大幅重构段，请你逐句逐项对照核验，只做只读裁判，绝不改写文本，严格输出纯 JSON（不要输出任何 Markdown 或多余文字）：\n"
-    "1. number_binding_ok (bool)：逐一核对原文每一个数字、年份/年代、月份、百分比、金额/量级单位（万/亿/元/亩等）、样本量、模型版本号（如 GPT-3/o1/R1）、"
-    "统计值（F/p/r/t）、公式/图表编号（如公式(4)/图2）与参考文献编号（如 [1][8]），确认其数值与绑定的主体/指标/实验组完全一致、无遗漏、无增删篡改、无张冠李戴。\n"
-    "2. polarity_logic_ok (bool)：核对核心论断、因果方向、主客体归属、对比关系、否定词及程度/范围限定（严禁将“缓解”夸大为“解决”、“可能/可应用于”夸大为“必然/有广泛应用”、“较早”改为“最早”、“并不完全/不显著”反转，严禁凭空添加原文未声明的结论或删除关键前提）。\n"
-    "3. term_accuracy_ok (bool)：核对专业术语、概念类别、人名、地名、机构名、英文缩写、公式符号是否准确无拼写错误或概念偷换（如“归一化≠标准化”“递延所得税负债≠递延所得税”“学科≠技术”）。\n"
-    "4. severe_colloquial_or_broken (bool)：是否出现破坏学术严谨度的口语化/聊天体、错别字（如“在利用”）、缺主语/缺谓语残句、搭配失当或畸形标点？轻微平实学者表达判 false。\n"
-    "5. distortion_detected (bool)：综合以上各项，只要存在任何数据错配、程度夸大、概念偷换、逻辑失真或核心论点跑偏即判 true；全部忠实原意判 false。\n"
-    "6. issue (string)：若前 3 项全 true 且第 4、5 项均为 false，写 \"OK\"；否则用不超过 35 字精准指出具体哪个数、哪个术语或哪个逻辑对不上。\n"
-    '输出格式：{"number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"distortion_detected":false,"issue":"OK"}'
+    "该段落属于高风险或大幅重构段，请你逐句对照核验，先做简短差异排查，再给出布尔判定（严禁改写文本），严格按顺序输出单行纯 JSON（不要 Markdown 或多余文字）：\n"
+    "1. diffs (string)：先用不超过100字逐一比对原文与改写稿：①每一个数字/年份/年代/百分比/量级单位/样本量/模型版本号/统计值/公式与图表编号/参考文献编号是否完全对得上绑定主体；"
+    "②因果方向、对比关系、主客体归属、否定词、程度与情态限定（如“缓解≠解决”“可能/旨在≠必然/广泛”“往往/核心”不可漏删）是否完全忠实；"
+    "③专业术语、概念类别、括注双对象范围与缩写是否准确无偷换或截断；④是否有错别字、叠词重复、残句或句式杂糅。若完全忠实通顺写“无实质偏差”。\n"
+    "2. number_binding_ok (bool)：全部数值、年份/年代、公式/图表编号与文献引文及其绑定对象完全一致、无遗漏、无张冠李戴。\n"
+    "3. polarity_logic_ok (bool)：核心论断、因果/对比方向、主客体归属、否定与程度/情态限定完全忠于原意，无拔高、无弱化、无臆造。\n"
+    "4. term_accuracy_ok (bool)：专业术语、概念类别、英文缩写与括注范围准确无偷换、无截断、无错别字。\n"
+    "5. severe_colloquial_or_broken (bool)：是否出现口语化、叠词重复、错别字、缺主语/谓语残句、搭配失当或畸形标点。\n"
+    "6. distortion_detected (bool)：综合以上各项，只要存在任何数据错配、程度/情态偏移、概念偷换、逻辑失真或核心论点跑偏即判 true；全部忠实原意判 false。\n"
+    "7. issue (string)：若前3个bool全true且第5、6项均为false，写 \"OK\"；否则用不超过35字精准指出具体缺陷。\n"
+    '输出格式：{"diffs":"无实质偏差","number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"distortion_detected":false,"issue":"OK"}'
 )
 
 
@@ -401,8 +403,8 @@ def audit_candidate_fidelity(
     sys_prompt = STRICT_HIGH_RISK_FACT_PROMPT if strict_high_risk else FACT_CRITIC_SYSTEM_PROMPT
     user_msg = f"【原文】\n{source}\n\n【改写候选】\n{candidate}"
     is_reasoner = "reasoner" in str(getattr(ds_client, "model", "") or "").lower()
-    req_max_tok = 4096 if is_reasoner else (260 if strict_high_risk else 180)
-    retry_max_tok = 4096 if is_reasoner else 300
+    req_max_tok = 4096 if is_reasoner else (440 if strict_high_risk else 360)
+    retry_max_tok = 4096 if is_reasoner else 480
     try:
         raw = ds_client.chat(
             messages=[

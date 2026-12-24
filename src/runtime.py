@@ -33,6 +33,7 @@ def configure_environment(project_root: Path = PROJECT_ROOT, prefer_mirror: bool
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "max_split_size_mb:64")
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "10")
     if IS_WINDOWS:
         for stream_name in ("stdout", "stderr"):
             stream = getattr(sys, stream_name, None)
@@ -135,23 +136,97 @@ def unsloth_available() -> bool:
         return False
 
 
-def _download_with_mirror_fallback(loader_fn, model_name: str, fallback_model: str | None = None, **kwargs):
-    """Try loading from HF; on network failure retry via hf-mirror.com and optional fallback model."""
+def is_hf_repo_cached(model_name: str, cache_dir: str | Path | None = None) -> bool:
+    """Return True if `model_name` is an existing local path or has a populated HF Hub snapshot on disk."""
+    name = (model_name or "").strip()
+    if not name:
+        return False
+    p = Path(name)
+    if p.exists():
+        return True
+    if "/" not in name:
+        return False
+    hub_dir = (
+        Path(cache_dir)
+        if cache_dir is not None
+        else Path(
+            os.environ.get("HUGGINGFACE_HUB_CACHE")
+            or (Path(os.environ.get("HF_HOME", str(PROJECT_ROOT / ".cache" / "huggingface"))) / "hub")
+        )
+    )
+    snaps = hub_dir / ("models--" + name.replace("/", "--")) / "snapshots"
+    if not snaps.is_dir():
+        return False
     try:
-        return loader_fn(model_name, **kwargs), model_name
+        return any(d.is_dir() and any(d.iterdir()) for d in snaps.iterdir())
+    except OSError:
+        return False
+
+
+def load_hf_with_cache_first(
+    loader_fn,
+    model_name: str,
+    fallback_model: str | None = None,
+    **kwargs,
+):
+    """Load a HuggingFace/local artifact cache-first (`local_files_only=True`), avoiding network hangs on cached models.
+
+    Order:
+    1. If `model_name` (or `fallback_model`) already exists locally or in the local HF Hub cache, try
+       `loader_fn(..., local_files_only=True)` first (0 HTTP requests, instant startup, identical weights).
+    2. If missing/incomplete locally (and `HF_HUB_OFFLINE` is not set), try online download via current
+       `HF_ENDPOINT`; on failure automatically switch to `https://hf-mirror.com` and retry, then optional
+       `fallback_model`.
+    """
+    offline = os.environ.get("HF_HUB_OFFLINE", "").strip().lower() in ("1", "true", "yes")
+    candidates = [model_name]
+    if fallback_model and fallback_model != model_name:
+        candidates.append(fallback_model)
+
+    def _call_loader(name: str, local_only: bool):
+        try:
+            return loader_fn(name, local_files_only=local_only, **kwargs)
+        except TypeError:
+            # Backward compatibility for custom callables/loaders that do not accept `local_files_only`
+            if local_only:
+                raise
+            return loader_fn(name, **kwargs)
+
+    # Step 1: Zero-network local cache fast path (eliminates multi-minute HF Hub retry hangs when weights are cached)
+    last_local_err: Exception | None = None
+    for cand in candidates:
+        if is_hf_repo_cached(cand):
+            try:
+                return _call_loader(cand, local_only=True), cand
+            except Exception as exc:
+                last_local_err = exc
+
+    if offline:
+        if last_local_err is not None:
+            raise last_local_err
+        return _call_loader(model_name, local_only=True), model_name
+
+    # Step 2: Online download (respects existing HF_ENDPOINT; automatically fails over to hf-mirror.com)
+    try:
+        return _call_loader(model_name, local_only=False), model_name
     except Exception as first_err:
         if os.environ.get("HF_ENDPOINT") != "https://hf-mirror.com":
             os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
             try:
-                return loader_fn(model_name, **kwargs), model_name
+                return _call_loader(model_name, local_only=False), model_name
             except Exception:
                 pass
         if fallback_model and fallback_model != model_name:
             try:
-                return loader_fn(fallback_model, **kwargs), fallback_model
+                return _call_loader(fallback_model, local_only=False), fallback_model
             except Exception as fb_err:
                 raise RuntimeError(f"Failed loading both {model_name} and {fallback_model}: {fb_err}") from first_err
         raise first_err
+
+
+def _download_with_mirror_fallback(loader_fn, model_name: str, fallback_model: str | None = None, **kwargs):
+    """Backward-compatible wrapper delegating to `load_hf_with_cache_first`."""
+    return load_hf_with_cache_first(loader_fn, model_name, fallback_model=fallback_model, **kwargs)
 
 
 CLEAN_QWEN_INSTRUCT_CHAT_TEMPLATE = (
@@ -252,15 +327,16 @@ def load_causal_lm_and_tokenizer(
     if use_unsloth:
         from unsloth import FastLanguageModel
 
-        def _u_loader(name: str):
+        def _u_loader(name: str, local_files_only: bool = False):
             return FastLanguageModel.from_pretrained(
                 model_name=name,
                 max_seq_length=max_seq_length,
                 dtype=None,
                 load_in_4bit=load_in_4bit,
+                local_files_only=local_files_only,
             )
 
-        (model, tokenizer), resolved_name = _download_with_mirror_fallback(_u_loader, model_name, fallback_model)
+        (model, tokenizer), resolved_name = load_hf_with_cache_first(_u_loader, model_name, fallback_model)
         tokenizer = sanitize_qwen_instruct_tokenizer(tokenizer, resolved_name)
         if not for_training:
             FastLanguageModel.for_inference(model)
@@ -282,12 +358,17 @@ def load_causal_lm_and_tokenizer(
         else None
     )
 
-    def _tok_loader(name: str):
-        tok = AutoTokenizer.from_pretrained(name, trust_remote_code=False)
+    def _tok_loader(name: str, local_files_only: bool = False):
+        tok = AutoTokenizer.from_pretrained(name, trust_remote_code=False, local_files_only=local_files_only)
         return sanitize_qwen_instruct_tokenizer(tok, name)
 
-    tokenizer, resolved_name = _download_with_mirror_fallback(_tok_loader, model_name, fallback_model)
-    hf_cfg = AutoConfig.from_pretrained(resolved_name, trust_remote_code=False)
+    tokenizer, resolved_name = load_hf_with_cache_first(_tok_loader, model_name, fallback_model)
+    hf_cfg, _ = load_hf_with_cache_first(
+        lambda name, local_files_only=False: AutoConfig.from_pretrained(
+            name, trust_remote_code=False, local_files_only=local_files_only
+        ),
+        resolved_name,
+    )
     has_prequant = hasattr(hf_cfg, "quantization_config") and hf_cfg.quantization_config is not None
 
     model_kwargs: dict[str, Any] = {
@@ -301,7 +382,12 @@ def load_causal_lm_and_tokenizer(
     elif not load_in_4bit:
         model_kwargs["dtype"] = compute_dtype
 
-    model = AutoModelForCausalLM.from_pretrained(resolved_name, **model_kwargs)
+    model, _ = load_hf_with_cache_first(
+        lambda name, local_files_only=False: AutoModelForCausalLM.from_pretrained(
+            name, local_files_only=local_files_only, **model_kwargs
+        ),
+        resolved_name,
+    )
     model.config.use_cache = not for_training
     if hasattr(model, "generation_config") and model.generation_config is not None:
         model.generation_config.max_length = None

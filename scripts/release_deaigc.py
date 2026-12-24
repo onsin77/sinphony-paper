@@ -50,6 +50,7 @@ from src.auto_deaigc_engine import (
     has_hallucinated_english_tokens,
     has_runon_comma_splice,
     has_spurious_cjk_punc_space,
+    has_word_stutter_or_broken_syntax,
     normalize_cjk_punctuation,
 )
 from src.deepseek_client import DeepSeekClient
@@ -67,7 +68,7 @@ from src.placeholder_guard import (
     restore_placeholders,
 )
 
-PIPELINE_GATE_VERSION = "v6.4.3-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-strictfg"
+PIPELINE_GATE_VERSION = "v6.5.0-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-stutter-cotfg"
 # Fail-closed governance (HOLD_DEFAULT_V5): production defaults stay on V5 Clean until a single-run artifact passes ALL Gate 1-8.
 DEFAULT_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v5_clean/best"
 EXPERIMENTAL_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v6/best"
@@ -1143,12 +1144,14 @@ def _run_local_v5_specs(
     terms: list[str],
     out_map: dict[int, list[tuple[str, str]]],
     restore_abstract: bool = False,
+    on_para_done: Any = None,
 ) -> None:
     """Execute a batch of (para_idx, label_prefix, seed_text, orig_src, n_seq, temp, top_p, rep_pen) via LocalV5Generator."""
     if not specs:
         return
     reqs: list[dict[str, Any]] = []
     meta: list[tuple[int, str, str, dict[str, str]]] = []
+    para_remaining: dict[int, int] = {}
     for idx, label_prefix, seed_text, orig_src, n_seq, temp, top_p, rep_pen in specs:
         masked_src, mp = protect_with_placeholders(seed_text, terms=terms)
         reqs.append(
@@ -1162,8 +1165,17 @@ def _run_local_v5_specs(
             }
         )
         meta.append((idx, label_prefix, orig_src, mp))
+        para_remaining[idx] = para_remaining.get(idx, 0) + 1
 
-    raw_batches = gen.generate_raw_batch(reqs)
+    def _on_req_done(req_idx: int) -> None:
+        if on_para_done is None:
+            return
+        p_idx = meta[req_idx][0]
+        para_remaining[p_idx] -= 1
+        if para_remaining[p_idx] == 0:
+            on_para_done(p_idx)
+
+    raw_batches = gen.generate_raw_batch(reqs, on_request_done=_on_req_done if on_para_done is not None else None)
     for (idx, label_prefix, orig_src, mp), raw_list in zip(meta, raw_batches):
         k = 0
         for raw_txt in raw_list:
@@ -1241,27 +1253,48 @@ def run_local_v5_defingerprint_pass(
         llama_server_bin=eff_srv,
         parallel_slots=parallel_slots,
     ) as gen:
+        print(
+            f"  [Phase 3/4] Local V5 model ready ({gen.label}) — generating candidates for {len(target_indices)} paras...",
+            flush=True,
+        )
+        done_paras = 0
+
+        def _report_para_done(_p_idx: int) -> None:
+            nonlocal done_paras
+            done_paras += 1
+            print(f"  [Phase 3/4] Local V5 processed {done_paras}/{len(target_indices)} paras", flush=True)
+
         for start in range(0, len(target_indices), chunk_size):
             chunk = target_indices[start : start + chunk_size]
             specs: list[tuple[int, str, str, str, int, float, float, float]] = []
             for idx in chunk:
                 src = body_items[idx]["text"]
-                # 1. Direct local V5 human-distribution rewrites
+                # 1. Direct local human-distribution rewrites: split into faithful low-temp + diverse shots
                 n_direct = 3 if engine_mode == "local" else max(1, local_cands)
-                specs.append((idx, "local_v5_direct", src, src, n_direct, 0.80, 0.92, 1.08))
+                if n_direct >= 2:
+                    specs.append((idx, "local_v5_direct_tight", src, src, 1, 0.65, 0.88, 1.05))
+                    specs.append((idx, "local_v5_direct", src, src, n_direct - 1, 0.80, 0.92, 1.08))
+                else:
+                    specs.append((idx, "local_v5_direct", src, src, n_direct, 0.72, 0.90, 1.06))
 
                 # 2. TRUE MULTI-SEED CASCADE DE-FINGERPRINTING:
-                # Wash best verified DeepSeek seed; on high-risk/short paras (orig >= 0.35 or <115c), wash TOP 2 distinct seeds!
+                # Wash best verified DeepSeek seed with 1 faithful tight-temp shot (0.62) + 1 diverse shot (0.78/0.82)!
                 if engine_mode == "cascade" and ds_cands.get(idx):
                     need_dual_seed = (orig_probs[idx] >= 0.35) or (len(src.strip()) < 115)
                     seeds_to_wash = ds_cands[idx][:2] if need_dual_seed else ds_cands[idx][:1]
                     for s_rank, (ds_strat, ds_draft) in enumerate(seeds_to_wash):
                         t_wash = 0.78 if s_rank == 0 else 0.82
-                        specs.append((idx, f"cascade_{ds_strat}_to_v5", ds_draft, src, 2, t_wash, 0.92, 1.08))
+                        specs.append((idx, f"cascade_{ds_strat}_to_v5_tight", ds_draft, src, 1, 0.62, 0.88, 1.05))
+                        specs.append((idx, f"cascade_{ds_strat}_to_v5", ds_draft, src, 1, t_wash, 0.92, 1.08))
 
-            _run_local_v5_specs(gen, specs, terms=terms, out_map=out_map, restore_abstract=False)
-            done = min(start + len(chunk), len(target_indices))
-            print(f"  [Phase 3/4] Local V5 processed {done}/{len(target_indices)} paras", flush=True)
+            _run_local_v5_specs(
+                gen,
+                specs,
+                terms=terms,
+                out_map=out_map,
+                restore_abstract=False,
+                on_para_done=_report_para_done,
+            )
 
         tps = (gen.total_gen_tokens / gen.total_gen_sec) if gen.total_gen_sec > 0 else 0.0
         _record_local_gen_stats(gen, gen_stats, "phase3")
@@ -1655,6 +1688,8 @@ def _select_safe_zhuque_updates(
                 if has_hallucinated_english_tokens(e.text, source=src):
                     continue
                 if has_runon_comma_splice(e.text, source=src):
+                    continue
+                if has_word_stutter_or_broken_syntax(e.text, source=src):
                     continue
                 det_ok, _, tone_pen, _ = run_deterministic_fact_guards(src, e.text)
                 if not det_ok:
@@ -2486,10 +2521,13 @@ def main() -> None:
             if has_hallucinated_english_tokens(e.text, source=src_txt):
                 e.gate_passed = False
                 e.gate_reasons.append("hallucinated_english_token")
-            # Guard against '一逗到底' run-on comma-spliced sentences
+            # Guard against '一逗到底' run-on comma-spliced sentences & LLM word stutters / broken hybrid syntax
             if has_runon_comma_splice(e.text, source=src_txt):
                 e.gate_passed = False
                 e.gate_reasons.append("runon_comma_splice")
+            if has_word_stutter_or_broken_syntax(e.text, source=src_txt):
+                e.gate_passed = False
+                e.gate_reasons.append("word_stutter_or_broken_syntax")
             # Zero-cost deterministic polarity/acronym guards + soft colloquial tie-breaker (NEVER causes rebound)
             det_ok, det_reasons, tone_pen, _ = run_deterministic_fact_guards(src_txt, e.text)
             if not det_ok:
@@ -2528,7 +2566,7 @@ def main() -> None:
             return False
         for r in e.gate_reasons:
             if (
-                r in ("ascii_cjk_punc_leak", "runon_comma_splice", "hallucinated_english_token", "too_short")
+                r in ("ascii_cjk_punc_leak", "runon_comma_splice", "hallucinated_english_token", "word_stutter_or_broken_syntax", "too_short")
                 or r.startswith(("polarity_", "acronym_", "degenerate_rep:", "abnormal_ppl:", "high_nli_contra_tier:"))
             ):
                 return False
@@ -2593,11 +2631,11 @@ def main() -> None:
                 checked_alts += 1
                 if alt_audit.fully_clean:
                     return alt_c, alt_m, alt_audit, False
-                if checked_alts >= 6:
+                if checked_alts >= 10:
                     break
             return c0, m0, audit0, False
 
-        # Real factual / data-alignment failure: exhaustively scan up to 8 alternative V5-washed candidates first (ZERO rebound!)
+        # Real factual / data-alignment failure: exhaustively scan up to 10 alternative washed candidates first (ZERO rebound!)
         best_fact_alt: tuple[tuple[CandidateEval, float, float], str, FactAuditResult] | None = None
         checked_alts = 0
         for alt_c, alt_m in ranked[1:]:
@@ -2611,7 +2649,7 @@ def main() -> None:
                 return alt_c, alt_m, alt_audit, False
             if alt_audit.factual_ok and best_fact_alt is None:
                 best_fact_alt = (alt_c, alt_m, alt_audit)
-            if checked_alts >= 8:
+            if checked_alts >= 10:
                 break
         if best_fact_alt is not None:
             return best_fact_alt[0], best_fact_alt[1], best_fact_alt[2], False
@@ -2899,6 +2937,8 @@ def main() -> None:
                 if has_cjk_typography_leak(cand_txt, source=src):
                     return False
                 if has_hallucinated_english_tokens(cand_txt, source=src):
+                    return False
+                if has_word_stutter_or_broken_syntax(cand_txt, source=src):
                     return False
                 det_ok, _, _, _ = run_deterministic_fact_guards(src, cand_txt)
                 if not det_ok:

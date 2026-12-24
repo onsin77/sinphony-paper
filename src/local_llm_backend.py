@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .prompts import build_messages
 from .runtime import PROJECT_ROOT, free_gpu_memory, load_causal_lm_and_tokenizer
@@ -329,7 +329,11 @@ class LocalV5Generator:
             for_training=False,
             fallback_model=self.cfg["models"].get("fallback_base_model"),
         )
-        self._model = PeftModel.from_pretrained(self._base_model, str(self.lora_dir))
+        self._model = PeftModel.from_pretrained(
+            self._base_model,
+            str(self.lora_dir),
+            local_files_only=Path(self.lora_dir).exists(),
+        )
         self._model.eval()
         self._device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -409,12 +413,14 @@ class LocalV5Generator:
     def generate_raw_batch(
         self,
         requests: list[dict[str, Any]],
+        on_request_done: Callable[[int], None] | None = None,
     ) -> list[list[str]]:
         """Generate raw completion strings for a batch of masked-source requests.
 
         Each request dict has:
           `masked_src`: str, `n_seq`: int, `temp`: float, `top_p`: float (default 0.92),
           `rep_pen`: float (default 1.08), `max_new`: int (optional).
+        `on_request_done(req_idx)` is optionally invoked as each request completes without altering batching.
         Returns list aligned with `requests`, where each item is a list of raw decoded strings.
         """
         if not requests:
@@ -423,15 +429,20 @@ class LocalV5Generator:
         t0 = time.perf_counter()
         try:
             if self.backend == "llama_cpp":
-                return self._generate_batch_llama_cpp(requests)
-            return self._generate_batch_transformers(requests)
+                return self._generate_batch_llama_cpp(requests, on_request_done=on_request_done)
+            return self._generate_batch_transformers(requests, on_request_done=on_request_done)
         finally:
             self.total_gen_sec += time.perf_counter() - t0
 
-    def _generate_batch_llama_cpp(self, requests: list[dict[str, Any]]) -> list[list[str]]:
+    def _generate_batch_llama_cpp(
+        self,
+        requests: list[dict[str, Any]],
+        on_request_done: Callable[[int], None] | None = None,
+    ) -> list[list[str]]:
         # Expand (req_idx, seq_k) jobs and execute concurrently across llama-server slots!
-        jobs: list[tuple[int, str, int, float, float, float]] = []
-        outputs: list[list[str]] = [[] for _ in requests]
+        jobs: list[tuple[int, int, str, int, float, float, float]] = []
+        output_slots: list[list[str]] = [[] for _ in requests]
+        remaining_seq: dict[int, int] = {}
 
         for r_idx, req in enumerate(requests):
             masked_src = str(req["masked_src"])
@@ -454,6 +465,8 @@ class LocalV5Generator:
                         f"  [Local llama.cpp warn] Skipping overlong prompt ({n_toks} > {self.max_prompt_tokens} tokens)",
                         flush=True,
                     )
+                    if on_request_done is not None:
+                        on_request_done(r_idx)
                     continue
             except Exception as exc:
                 self.tokenize_error_skips += 1
@@ -461,6 +474,8 @@ class LocalV5Generator:
                     f"  [Local llama.cpp warn] /tokenize check failed ({exc}); fail-closed skipping prompt (too_long_unverified)",
                     flush=True,
                 )
+                if on_request_done is not None:
+                    on_request_done(r_idx)
                 continue
 
             n_seq = max(1, int(req.get("n_seq", 1)))
@@ -468,21 +483,32 @@ class LocalV5Generator:
             top_p = float(req.get("top_p", 0.92))
             rep_pen = float(req.get("rep_pen", 1.08))
             max_new = int(req.get("max_new") or min(560, max(180, int(len(masked_src) * 1.55))))
-            for _ in range(n_seq):
-                jobs.append((r_idx, prompt_str, max_new, temp, top_p, rep_pen))
+            output_slots[r_idx] = [""] * n_seq
+            remaining_seq[r_idx] = n_seq
+            for seq_k in range(n_seq):
+                jobs.append((r_idx, seq_k, prompt_str, max_new, temp, top_p, rep_pen))
 
-        def _worker(job: tuple[int, str, int, float, float, float]) -> tuple[int, str]:
-            r_idx, prompt_str, max_new, temp, top_p, rep_pen = job
+        def _worker(job: tuple[int, int, str, int, float, float, float]) -> tuple[int, int, str]:
+            r_idx, seq_k, prompt_str, max_new, temp, top_p, rep_pen = job
             txt = self._llama_complete_once(prompt_str, max_new, temp, top_p, rep_pen)
-            return r_idx, txt
+            return r_idx, seq_k, txt
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.parallel_slots) as pool:
-            for r_idx, raw_txt in pool.map(_worker, jobs):
+            futs = [pool.submit(_worker, job) for job in jobs]
+            for fut in concurrent.futures.as_completed(futs):
+                r_idx, seq_k, raw_txt = fut.result()
                 if raw_txt:
-                    outputs[r_idx].append(raw_txt)
-        return outputs
+                    output_slots[r_idx][seq_k] = raw_txt
+                remaining_seq[r_idx] -= 1
+                if remaining_seq[r_idx] == 0 and on_request_done is not None:
+                    on_request_done(r_idx)
+        return [[txt for txt in slot if txt] for slot in output_slots]
 
-    def _generate_batch_transformers(self, requests: list[dict[str, Any]]) -> list[list[str]]:
+    def _generate_batch_transformers(
+        self,
+        requests: list[dict[str, Any]],
+        on_request_done: Callable[[int], None] | None = None,
+    ) -> list[list[str]]:
         import torch
 
         outputs: list[list[str]] = [[] for _ in requests]
@@ -503,6 +529,8 @@ class LocalV5Generator:
                         f"  [Local transformers warn] Skipping overlong prompt ({enc['input_ids'].shape[1]} > {self.max_prompt_tokens} tokens)",
                         flush=True,
                     )
+                    if on_request_done is not None:
+                        on_request_done(r_idx)
                     continue
                 enc = enc.to(self._device)
                 gen = self._model.generate(
@@ -522,4 +550,6 @@ class LocalV5Generator:
                     raw_o = self._tokenizer.decode(new_toks, skip_special_tokens=True)
                     if raw_o:
                         outputs[r_idx].append(raw_o)
+                if on_request_done is not None:
+                    on_request_done(r_idx)
         return outputs

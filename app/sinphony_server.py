@@ -1056,6 +1056,8 @@ class SinphonyApp:
                 done, total = int(m.group(1)), max(int(m.group(2)), 1)
                 pct = 48 + int(26 * (done / total))
                 return f"阶段 3/5 · 本地 Qwen3-4B V5 洗指纹（{done}/{total} 段）", max(cur_pct, pct)
+            if "model ready" in line.lower():
+                return "阶段 3/5 · 本地 Qwen3-4B V5 权重就绪，正在 GPU 生成…", max(cur_pct, 49)
             return "阶段 3/5 · 本地 Qwen3-4B V5 去指纹采样", max(cur_pct, 48)
         if "[Phase 4/4]" in line:
             return "阶段 4/5 · 多维保真门禁与事实核查", max(cur_pct, 78)

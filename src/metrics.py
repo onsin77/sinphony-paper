@@ -24,6 +24,7 @@ from typing import Iterable
 import numpy as np
 
 from .placeholder_guard import GuardResult, check_rigid_tokens
+from .runtime import load_hf_with_cache_first
 
 AI_CLICHE_PATTERNS = [
     "综上所述",
@@ -281,7 +282,15 @@ class BgeSimilarityScorer:
 
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         st_kwargs = {"dtype": torch.float16} if self.device == "cuda" else {}
-        self.model = SentenceTransformer(model_name, device=self.device, model_kwargs=st_kwargs)
+        self.model, _ = load_hf_with_cache_first(
+            lambda name, local_files_only=False: SentenceTransformer(
+                name,
+                device=self.device,
+                model_kwargs=st_kwargs,
+                local_files_only=local_files_only,
+            ),
+            model_name,
+        )
 
     def similarity_batch(self, sources: list[str], candidates: list[str], batch_size: int = 8) -> list[float]:
         assert len(sources) == len(candidates)
@@ -369,10 +378,17 @@ class BidirectionalNliScorer:
 
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         nli_dtype = torch.float16 if self.device == "cuda" else torch.float32
-        self.tokenizer = BertTokenizer.from_pretrained(model_name)
-        self.model = BertForSequenceClassification.from_pretrained(
-            model_name, dtype=nli_dtype, use_kernels=False
-        ).to(self.device)
+        self.tokenizer, _ = load_hf_with_cache_first(
+            lambda name, local_files_only=False: BertTokenizer.from_pretrained(name, local_files_only=local_files_only),
+            model_name,
+        )
+        nli_model, _ = load_hf_with_cache_first(
+            lambda name, local_files_only=False: BertForSequenceClassification.from_pretrained(
+                name, dtype=nli_dtype, use_kernels=False, local_files_only=local_files_only
+            ),
+            model_name,
+        )
+        self.model = nli_model.to(self.device)
         self.model.eval()
 
         id2label = {int(k): str(v).upper() for k, v in getattr(self.model.config, "id2label", {}).items()}
@@ -484,13 +500,20 @@ class ProxyDetectorScorer:
             if (self.device == "cuda" and torch.cuda.is_bf16_supported())
             else (torch.float16 if self.device == "cuda" else torch.float32)
         )
-        self.tokenizer = AutoTokenizer.from_pretrained(model_dir)
+        self.tokenizer, _ = load_hf_with_cache_first(
+            lambda name, local_files_only=False: AutoTokenizer.from_pretrained(name, local_files_only=local_files_only),
+            model_dir,
+        )
         if self.tokenizer.pad_token is None and self.tokenizer.eos_token is not None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         self.tokenizer.padding_side = "right"
-        self.model = AutoModelForSequenceClassification.from_pretrained(
-            model_dir, dtype=proxy_dtype, use_kernels=False
-        ).to(self.device)
+        proxy_model, _ = load_hf_with_cache_first(
+            lambda name, local_files_only=False: AutoModelForSequenceClassification.from_pretrained(
+                name, dtype=proxy_dtype, use_kernels=False, local_files_only=local_files_only
+            ),
+            model_dir,
+        )
+        self.model = proxy_model.to(self.device)
         if getattr(self.model.config, "pad_token_id", None) is None and self.tokenizer.pad_token_id is not None:
             self.model.config.pad_token_id = self.tokenizer.pad_token_id
         self.model.eval()
@@ -567,13 +590,21 @@ class FluencyPerplexityScorer:
 
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         dtype = torch.bfloat16 if (self.device == "cuda" and torch.cuda.is_bf16_supported()) else torch.float32
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.model = AutoModelForCausalLM.from_pretrained(
+        self.tokenizer, _ = load_hf_with_cache_first(
+            lambda name, local_files_only=False: AutoTokenizer.from_pretrained(name, local_files_only=local_files_only),
             model_name,
-            dtype=dtype,
-            low_cpu_mem_usage=True,
-            use_kernels=False,
-        ).to(self.device)
+        )
+        ppl_model, _ = load_hf_with_cache_first(
+            lambda name, local_files_only=False: AutoModelForCausalLM.from_pretrained(
+                name,
+                dtype=dtype,
+                low_cpu_mem_usage=True,
+                use_kernels=False,
+                local_files_only=local_files_only,
+            ),
+            model_name,
+        )
+        self.model = ppl_model.to(self.device)
         self.model.eval()
 
     def score_ppl_and_curvature(self, texts: list[str], max_length: int = 768) -> tuple[list[float], list[float]]:

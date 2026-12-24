@@ -193,6 +193,43 @@ def has_hallucinated_english_tokens(candidate: str, source: str = "") -> bool:
     return bool(find_hallucinated_english_tokens(source, candidate))
 
 
+# Generic Chinese academic stutter / broken-syntax patterns (zero dataset-specific hardcoding)
+_CJK_WORD_STUTTER_RE = re.compile(r"([\u4e00-\u9fff]{2,4})\1")
+_CJK_BRIDGED_STUTTER_RE = re.compile(r"([\u4e00-\u9fff]{2,4})[上中内里]\1")
+_CJK_BROKEN_SYNTAX_PATTERNS = (
+    re.compile(r"的的后|最大的后|无限制的(?:增加|增大|增长|提升)"),
+    re.compile(r"旨在将[^。！？；]{2,32}得到"),
+    re.compile(r"(?:^|[。！？；])\s*随着[^。！？；]{2,24}(?:的兴起|的发展|的推进|的普及)[，,]为"),
+    re.compile(r"(?:^|[。！？；])\s*通过[^。！？；]{2,22}对[^。！？；]{2,22}起(?:着|到)"),
+    re.compile(r"，，|。。"),
+)
+# Legitimate Chinese ABAB reduplications that rarely occur in academic prose (never false-reject if present in source)
+_VALID_CJK_ABAB_ALLOWLIST = frozenset({"一一对应", "方方面面"})
+
+
+def has_word_stutter_or_broken_syntax(candidate: str, source: str = "") -> bool:
+    """Deterministic linguistic hard gate: catch LLM word stutters (e.g. '系统系统', '模型中模型') & broken hybrid syntax absent from `source`."""
+    cand = (candidate or "").strip()
+    src = (source or "").strip()
+    if not cand:
+        return False
+    for m in _CJK_WORD_STUTTER_RE.finditer(cand):
+        span = m.group(0)
+        if span in _VALID_CJK_ABAB_ALLOWLIST:
+            continue
+        if span not in src:
+            return True
+    for m in _CJK_BRIDGED_STUTTER_RE.finditer(cand):
+        span = m.group(0)
+        if span not in src:
+            return True
+    for pat in _CJK_BROKEN_SYNTAX_PATTERNS:
+        for m in pat.finditer(cand):
+            if m.group(0) not in src:
+                return True
+    return False
+
+
 def has_runon_comma_splice(text: str, source: str = "") -> bool:
     """Guard against '一逗到底' run-on comma-spliced sentences (e.g., 145+ chars or multi-sentence collapsed into 1 comma chain)."""
     s = (text or "").strip()
