@@ -21,7 +21,7 @@
    - 删除单条历史任务时**不会**自动清空全局 JSONL 缓存；如需彻底擦除本地缓存或已结束任务记录，可在网页设置中清理，或调用 `POST /api/cache/clear`（支持可选布尔字段 `purge_stage_caches`、`purge_runs`），或手动删除 `reports/*.jsonl` 与 `runs/` 目录。
 
 5. **内部指标同源性与评测边界说明**：
-   - **本地代理同源性**：本地 `Qwen2.5-0.5B` 代理检测器（v1.6 默认 `V6 Proxy`，向下兼容旧版 `V5 Proxy`）与 `Qwen3-4B` 洗指纹 LoRA（v1.6 默认 `V6.4-ckpt50`，向下兼容旧版 `V5 Clean`）在训练筛选与代理蒸馏谱系中存在内部同源性。
-   - **盲测边界与防泄漏披露**：自 v1.6 起，仓库引入了 9 篇 121 段覆盖 6 个学科（`ai_top_journal / cs_app / data_mining / finance_esg / mgmt_mkt_ecom / psychology`）的独立分组留出封印盲测集，并对 `data/v6`、`data/v64` 执行严格精确哈希与 30 字 n-gram 零泄漏硬审计（`overlaps = 0`，详见 `docs/V6_4_1_VERIFICATION_REPORT.md` 与 `docs/benchmarks/v641_unified_fair_ab_summary.json`）。但任何小规模 9 篇盲测集均只反映特定日期与样本集上的第三方黑盒 API 观测，**不构成“绝对包过”承诺**。
+   - **本地代理同源性**：本地 `Qwen2.5-0.5B` 代理检测器（生产默认 `V5 Clean`，显式可选实验候选 `V6 Proxy`）与 `Qwen3-4B` 洗指纹 LoRA（生产默认 `V5 Clean`，显式可选实验候选 `V6.4-ckpt50`）在训练筛选与代理蒸馏谱系中存在内部同源性。
+   - **盲测边界、独立事实审计与防泄漏披露**：自 v1.6 起，仓库引入了 9 篇 121 段覆盖 6 个学科（`ai_top_journal / cs_app / data_mining / finance_esg / mgmt_mkt_ecom / psychology`）的独立分组留出封印盲测集，并对 `data/v64` 活跃训练集执行精确哈希与 30 字 n-gram 零泄漏硬审计（`overlaps = 0`；历史 `data/v6` 存在 5 个活跃文件 9 行短双语术语注记碰撞，已在报告中按版本显式披露）。在 `--with-fact-check` 模式下，Gate 8 强制要求使用与筛选器异构的独立审计模型与提示词（`deepseek-reasoner` + 独立缓存），禁止同裁判循环自洽；且在出现单一 Run 全通 Gate 1–Gate 8（`verdict = PROMOTE_ELIGIBLE`）之前，生产默认权重严格维持 **`V5 Clean`**（`HOLD_DEFAULT_V5`）。任何小规模 9 篇盲测集均只反映特定日期与样本集上的观测，**不构成“绝对包过”承诺**。
    - 因此，**本地代理风险分数仅作为管线内部候选排序与单调防劣化参考信号**；对外效果核验请始终以未参与训练的独立完整文档、第三方官方检测接口真实结果以及作者人工逐段审校为准。
    - 确定性规则守卫（`Counter` 多重集数据锁、实体—数值邻域绑定检查、极性/缩写启发式红线、风险分层 NLI 矛盾上限）仅能作为高确定性底线防线，**不能**单独等价于完备语义等价证明；对关键实验数据与核心结论，始终建议结合严格 LLM 事实核查与逐段红绿 Diff 报告完成人工终审。

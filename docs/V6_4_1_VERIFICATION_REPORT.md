@@ -1,5 +1,7 @@
-# Sinphony Paper V6.4.1 分层 NLI 守卫 + V6.4 checkpoint-50 零重训全门禁验证报告
+# Sinphony Paper V6.4.1 分层 NLI 守卫 + V6.4 checkpoint-50 零重训全门禁验证报告（历史快照）
 
+> **版本链说明**：本报告为 `v6.4.1` 纯本地 5 臂实测快照（`verdict=HOLD_DEFAULT_V5`）。最新独立审计修订、异构 `deepseek-reasoner` Gate 8 与 `v1.6.1`（`HOLD_DEFAULT_V5`）治理闭环请见 [V6_4_2_VERIFICATION_REPORT.md](V6_4_2_VERIFICATION_REPORT.md) 与 `v6.4.3` 报告。另注：本地 `reports/v641_fc/` 属于 `v6.4.2` 修复前的废弃中间失败产物，不作为有效基准证据。
+>
 > 目标：在完整闭环 `V6_4_AUDIT_REPORT.txt` 的全部治理与可复现缺陷（Gate 1–Gate 8 严审、版本化 `scripts/33_audit_fact_fidelity.py`、按激活缓存键复算朱雀账目、按版本显式披露泄漏边界）之上，通过 `v6.4.1` **风险分层 NLI 守卫**消除低风险离群段，并对已落盘的 **`V6.4 checkpoint-50`**（`step=50, margin=1.7735`，零重训）与 `V5 / V5+V6P / V6 / V6.2` 执行同管线公平 5 臂对照。
 
 ---

@@ -36,15 +36,13 @@ from typing import Any
 from .prompts import build_messages
 from .runtime import PROJECT_ROOT, free_gpu_memory, load_causal_lm_and_tokenizer
 
-DEFAULT_GGUF_DIR = PROJECT_ROOT / "checkpoints" / "gguf_v64_ckpt50"
-LEGACY_GGUF_DIR = PROJECT_ROOT / "checkpoints" / "gguf_v5_clean"
+DEFAULT_GGUF_DIR = PROJECT_ROOT / "checkpoints" / "gguf_v5_clean"
+EXPERIMENTAL_GGUF_DIR = PROJECT_ROOT / "checkpoints" / "gguf_v64_ckpt50"
 DEFAULT_LLAMA_BIN_DIR = PROJECT_ROOT / ".cache" / "llama_cpp"
 
-# Prefer V6.4-ckpt50 Q8_0 (virtually FP16 lossless on 8GB VRAM) -> Q6_K -> Q4_K_M, with legacy V5 fallback
+# Production default remains V5 Clean (HOLD_DEFAULT_V5 until a single run passes ALL Gate 1-8);
+# experimental V6.4-ckpt50 GGUF is supported via explicit --gguf-path or SINPHONY_GGUF.
 PREFERRED_GGUF_NAMES = (
-    "sinphony_qwen3_4b_v64_ckpt50_Q8_0.gguf",
-    "sinphony_qwen3_4b_v64_ckpt50_Q6_K.gguf",
-    "sinphony_qwen3_4b_v64_ckpt50_Q4_K_M.gguf",
     "sinphony_qwen3_4b_v5_clean_Q8_0.gguf",
     "sinphony_qwen3_4b_v5_clean_Q6_K.gguf",
     "sinphony_qwen3_4b_v5_clean_Q4_K_M.gguf",
@@ -83,7 +81,7 @@ def find_llama_server_binary(custom_path: str | Path | None = None) -> Path | No
 
 
 def find_v5_gguf_model(custom_path: str | Path | None = None, gguf_dir: Path | None = None) -> Path | None:
-    """Locate preferred quantized Sinphony GGUF weights (V6.4-ckpt50 default -> legacy V5 fallback)."""
+    """Locate preferred quantized Sinphony GGUF weights (production default: V5 Clean; experimental via --gguf-path)."""
     if custom_path:
         p = Path(custom_path)
         if not p.is_absolute():
@@ -94,7 +92,7 @@ def find_v5_gguf_model(custom_path: str | Path | None = None, gguf_dir: Path | N
         p = Path(env_gguf)
         if p.exists() and p.is_file():
             return p
-    search_dirs = [gguf_dir] if gguf_dir is not None else [DEFAULT_GGUF_DIR, LEGACY_GGUF_DIR]
+    search_dirs = [gguf_dir] if gguf_dir is not None else [DEFAULT_GGUF_DIR]
     for sdir in search_dirs:
         if not sdir.exists():
             continue

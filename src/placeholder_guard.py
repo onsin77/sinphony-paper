@@ -27,7 +27,9 @@ _CITE_AUTHOR_YEAR_PATTERN = (
     r"(?:\s*[;；]\s*[A-Za-z\u4e00-\u9fff][A-Za-z\u4e00-\u9fff\s.&·\-]{1,40}[,，]\s*(?:19|20)\d{2}[a-z]?)*"
     r"\s*[)）]"
 )
+_EQ_REF_PATTERN = r"(?:公式|方程|等式|定理|引理|式)\s*[（(]\s*\d+(?:\.\d+)?\s*[)）]"
 _ORDINAL_PATTERN = r"[（(]\s*[1-9]\d?\s*[)）]"
+_EQ_REF_CONTEXT_RE = re.compile(r"(?:公式|方程|等式|定理|引理|式)\s*[（(]\s*\d+(?:\.\d+)?\s*[)）](?:\s*[和与及、,，]\s*[（(]\s*\d+(?:\.\d+)?\s*[)）])*\s*[和与及、,，]\s*$")
 _STAT_PATTERN = (
     r"(?:95%|99%)\s*(?:CI|置信区间)\s*[:：]?\s*[\[\(（]?\s*-?\d+(?:\.\d+)?\s*[,，~～\-–]\s*-?\d+(?:\.\d+)?\s*[\]\)）]?"
     r"|(?<![A-Za-z0-9_])(?:[pPrRtFzZF]|R\^?2|R²|χ²|chi2|AUC|F1)\s*[=<>≤≥≈]\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?"
@@ -60,6 +62,7 @@ _COMBINED_SCANNER = re.compile(
     "|".join(
         [
             f"(?P<EQ>{_EQ_PATTERN})",
+            f"(?P<EQ_REF>{_EQ_REF_PATTERN})",
             f"(?P<CITE_BRK>{_CITE_BRACKET_PATTERN})",
             f"(?P<CITE_SUP>{_CITE_SUPERSCRIPT_PATTERN})",
             f"(?P<CITE_AY>{_CITE_AUTHOR_YEAR_PATTERN})",
@@ -100,6 +103,9 @@ def _normalize_token(kind: str, raw: str) -> str:
     s = raw.strip()
     if kind == "EQ":
         return re.sub(r"\s+", "", s)
+    if kind == "EQ_REF":
+        m_num = re.search(r"[（(]\s*(\d+(?:\.\d+)?)\s*[)）]", s)
+        return f"({m_num.group(1)})" if m_num else re.sub(r"\s+", "", s)
     if kind in ("CITE_BRK", "CITE_SUP", "CITE_AY"):
         if kind == "CITE_SUP":
             s = f"[{s.translate(_SUPERSCRIPT_TRANS)}]"
@@ -156,10 +162,17 @@ def extract_rigid_tokens(
         st, ed = m.span()
         kind = m.lastgroup or "NUM"
         if kind == "ORDINAL" and ignore_ordinals:
-            continue
+            # Protect chained equation/formula numbers such as "公式(1)和(2)" instead of ignoring "(2)" as an ordinal!
+            prefix_ctx = text[max(0, st - 28) : st]
+            if _EQ_REF_CONTEXT_RE.search(prefix_ctx):
+                kind = "EQ_REF"
+            else:
+                continue
         norm_val = _normalize_token(kind, m.group(0))
         if kind.startswith("CITE"):
             canonical_kind = "CITE"
+        elif kind == "EQ_REF":
+            canonical_kind = "EQ"
         elif kind in ("TOL", "SCI", "NUM"):
             canonical_kind = "NUM"
         elif kind == "TECH_ID":

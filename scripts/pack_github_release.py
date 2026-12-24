@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import sys
 import zipfile
@@ -25,8 +26,8 @@ from src.runtime import configure_environment
 
 configure_environment(PROJECT_ROOT)
 
-VERSION_TAG = "v1.6"
-FULL_VERSION = "v1.6.0"
+VERSION_TAG = "v1.6.1"
+FULL_VERSION = "v1.6.1"
 
 SOURCE_ROOT_FILES = [
     ".env.example",
@@ -155,20 +156,20 @@ def write_release_notes(out_dir: Path, checksums: list[tuple[str, str, float]]) 
     rows = "\n".join(
         f"| `{fname}` | {size_mb:.1f} MB | `{digest[:16]}...` |" for fname, digest, size_mb in checksums
     )
-    notes = rf"""# 🌸 Sinphony Paper {FULL_VERSION} — V6.4-ckpt50 + V6 Proxy Release
+    notes = rf"""# 🌸 Sinphony Paper {FULL_VERSION} — V5 Clean Default + v6.4.3 Hardening & Fail-Closed Governance Release
 
 **Sinphony Paper** 是一款面向中文学术论文的可追溯降 AIGC、事实核查与腾讯朱雀闭环审核工作台，内置**简洁粉色系本地 Web 可视化界面**，用户在本地填写自己的 **DeepSeek** 与 **腾讯朱雀** API Key 即可开箱使用。
 
-## 本次发布亮点（v1.6.0）
+## 本次发布亮点（v1.6.1，严格恪守 Fail-Closed 晋级治理）
 
-- **默认模型全面升级为 `V6.4-ckpt50 + V6 Proxy`（平滑向下兼容旧版 V5 权重）**：
-  - 在 9 篇 121 段零泄漏跨学科封印盲测（`ai_top_journal / cs_app / data_mining / finance_esg / mgmt_mkt_ecom / psychology`，AI 原稿腾讯朱雀均值 `28.25%`）中，**纯本地零 API 改写模式**即拿下 **9/9 篇全部腾讯朱雀 `0.00%`**（软置信度均值 `0.0259`，对比 V5 基线 `1.19%` / `8/9`），同时高风险原样保留降至 `0`、BGE 语义保真 `0.9607`、NLI 改写段篇均 `0.0081`、刚性数据锁 `100%`、排版/新增幻觉英文/多余空格全为 `0`。
-  - 老用户若暂未下载 v1.6 权重，本地加载器与 Web 界面仍会自动平滑回退至既有 `V5 Clean` 权重目录。
-- **风险分层 NLI 守卫 + 本地引擎只读事实核查修复（`v6.4.2`）**：
-  - 新增按原稿风险分层的 NLI 矛盾上限与平滑排序惩罚，消除低风险 NLI 离群段；
-  - 修复 `--engine local` 模式此前静默跳过 DeepSeek 只读事实核查的问题：开启事实核查且配置 `DEEPSEEK_API_KEY` 时，本地 Qwen3-4B 负责 100% 生成，DeepSeek 仅做只读事实与数据配对核查并支持 Phase 4b 本地低温度自修复；关闭核查（`--no-fact-check`）则严格保持 100% 离线零外发。
-- **GGUF（`Q8_0` / `Q6_K`）+ `llama.cpp` 4 路批处理极速推理**：提供 `V6.4-ckpt50` 的 BF16 无损融合导出器与 `Q8_0` / `Q6_K` 量化方案，并保留 Transformers NF4 回退。
-- **全链路安全与可追溯审核**：`Counter` 多重集刚性数据锁、DOCX 实时文献交叉引用域（`REF _Ref...`）原样保留与 XML 回滚守卫、腾讯朱雀闭环靶向再降、以及可复现的版本化事实审计脚本（`scripts/33_audit_fact_fidelity.py`）。
+- **默认生产权重严格维持 `V5 Clean`（`HOLD_DEFAULT_V5`）**：
+  - 依据独立审计（`V6_4_2_AUDIT_REPORT.txt`），虽然实验候选 `V6.4-ckpt50 + V6 Proxy` 在 `v6.4.1` 纯本地 9 篇盲测拿下 9/9 篇官方腾讯朱雀 `0.00%`（对比 V5 `1.19%`），但在异构独立 `deepseek-reasoner` 事实审计及单一 Run Gate 1–8 全通标准下尚未出现 `verdict=PROMOTE_ELIGIBLE` 产物，因此 `v1.6.1` 将生产默认权重严格回退并锁定在 `V5 Clean`（取代此前提前切换默认权重的 `v1.6.0`），并给 `pack_github_release.py` 增加硬性 Fail-Closed 打包门禁。
+  - 开发者/进阶用户仍可通过显式传入 `--gguf-path` / `--proxy-dir` / `--local-lora` 试用实验候选 `V6.4-ckpt50 + V6 Proxy`。
+- **`v6.4.3` 真实质量与防错加固（对 V5 与实验候选全线生效）**：
+  - **公式编号刚性保护（`EQ_REF`）**：修复 `PlaceholderGuard` 将 `公式(4)`、`式(1)和(2)` 等学术公式引用误当普通序号跳过的问题，杜绝改写丢失公式编号；
+  - **审稿级事实守卫加固**：升级 `src/fact_guard.py` 明确拦截程度拔高（如“缓解→解决”“可能→必然”“较早→最早”）、概念偷换（如“归一化≠标准化”“递延所得税负债≠递延所得税”）及语法/错字缺陷，并新增 `--fact-critic-model deepseek-reasoner` 可选高精度推理审稿模式；
+  - **风险分层 NLI 守卫（`v6.4.1`）+ 本地引擎只读事实核查修复（`v6.4.2`）**：低/中/高风险段分层限制 NLI 矛盾上限，`--engine local` 启用事实核查时保持 100% 本地生成 + 只读 DeepSeek 事实把关 + Phase 4b 低温度本地自修复（传 `--no-fact-check` 则保持 100% 离线零外发）。
+- **异构独立 Gate 8 审计与透明计费**：`scripts/33_audit_fact_fidelity.py` 默认使用 `deepseek-reasoner` + 独立对抗式审稿提示词 + 独立缓存文件，杜绝同裁判循环自洽，并严格分列“激活缓存原计费 vs 本次新增 API 消耗”。
 
 ## 发布资产清单（请上传至 GitHub Release）
 
@@ -186,11 +187,11 @@ def write_release_notes(out_dir: Path, checksums: list[tuple[str, str, float]]) 
    cd sinphony-paper
    .\scripts\setup_windows_uv.ps1
    ```
-2. 一键在线下载并校验安装 v1.6 模型权重（`V6.4-ckpt50 LoRA` + `V6 Proxy`，亦兼容旧版 v1.5 权重回退）：
+2. 一键在线下载并校验安装生产默认 V5 Clean 模型权重（兼容旧版 `v1.5` V5 权重）：
    ```powershell
-   .\.venv\Scripts\python.exe scripts\install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.0
+   .\.venv\Scripts\python.exe scripts\install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.1
    ```
-3. （可选，推荐 8GB 显卡提速）本地导出 `V6.4-ckpt50` 的 `Q8_0` / `Q6_K` GGUF：
+3. （可选，推荐 8GB 显卡提速）本地导出 `Q8_0` / `Q6_K` GGUF：
    ```powershell
    .\.venv\Scripts\python.exe scripts\export_v5_gguf.py --quants Q8_0 Q6_K
    ```
@@ -203,13 +204,85 @@ def write_release_notes(out_dir: Path, checksums: list[tuple[str, str, float]]) 
     return notes_path
 
 
+def verify_promotion_artifact(
+    artifact_path: Path,
+    *,
+    expected_candidate: str = "v64_ckpt50",
+    expected_pipeline_code_sha256: str = "",
+) -> tuple[bool, list[str], dict[str, object]]:
+    """Fail-closed verification that a single unified-fair artifact passed ALL Gate 1–8 (`PROMOTE_ELIGIBLE`)."""
+    reasons: list[str] = []
+    if not artifact_path or not artifact_path.is_file():
+        return False, [f"promotion_artifact_missing:{artifact_path}"], {}
+    try:
+        data = json.loads(artifact_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return False, [f"promotion_artifact_unreadable:{type(exc).__name__}"], {}
+    overall = data.get("overall") if isinstance(data, dict) and isinstance(data.get("overall"), dict) else data
+    if not isinstance(overall, dict):
+        return False, ["promotion_artifact_invalid_schema"], {}
+    if str(overall.get("verdict") or "") != "PROMOTE_ELIGIBLE":
+        reasons.append(f"verdict_not_promote_eligible:{overall.get('verdict')}")
+    pg = overall.get("promotion_gates")
+    if not isinstance(pg, dict) or pg.get("all_passed") is not True:
+        failed = pg.get("failed_gates") if isinstance(pg, dict) else ["missing_promotion_gates"]
+        reasons.append(f"gates_not_all_passed:{failed}")
+    cand = str(overall.get("primary_candidate") or "")
+    if expected_candidate and cand != expected_candidate:
+        reasons.append(f"candidate_mismatch:{cand}!={expected_candidate}")
+    if expected_pipeline_code_sha256:
+        rec_sha = str(overall.get("pipeline_code_sha256") or "")
+        if rec_sha != expected_pipeline_code_sha256:
+            reasons.append("pipeline_code_sha256_mismatch")
+    if bool(overall.get("with_fact_check", False)):
+        arms = overall.get("arms") or {}
+        cand_arm = arms.get(expected_candidate) if isinstance(arms, dict) else None
+        fa = (cand_arm or {}).get("fact_fidelity_audit") if isinstance(cand_arm, dict) else None
+        if not isinstance(fa, dict) or fa.get("independent_auditor") is not True:
+            reasons.append("non_independent_fact_audit_under_fact_check")
+    summary = {
+        "artifact": str(artifact_path),
+        "verdict": overall.get("verdict"),
+        "primary_candidate": cand,
+        "engine": overall.get("engine"),
+        "mode": overall.get("mode"),
+        "with_fact_check": bool(overall.get("with_fact_check", False)),
+        "pipeline_code_sha256": overall.get("pipeline_code_sha256"),
+    }
+    return (len(reasons) == 0), reasons, summary
+
+
 def build_release_bundle(
     project_root: Path = PROJECT_ROOT,
     out_dir: Path | None = None,
     include_weights: bool = True,
+    promotion_artifact: Path | None = None,
+    legacy_v5: bool = False,
 ) -> dict[str, object]:
     target_dir = out_dir or (project_root / "dist" / "github_release")
     target_dir.mkdir(parents=True, exist_ok=True)
+
+    # Fail-closed release gate: packaging promoted non-V5 default weights REQUIRES a verified PROMOTE_ELIGIBLE artifact!
+    promo_summary: dict[str, object] = {}
+    if include_weights and not legacy_v5:
+        if promotion_artifact is None:
+            raise RuntimeError(
+                "Fail-closed release gate: packaging promoted V6.4-ckpt50 weights requires "
+                "--promotion-artifact pointing to a single-run verdict=PROMOTE_ELIGIBLE JSON "
+                "(or pass --legacy-v5 to pack baseline V5 Clean weights / --source-only for source zip)."
+            )
+        from scripts.release_deaigc import compute_pipeline_code_sha256
+
+        ok_promo, promo_reasons, promo_summary = verify_promotion_artifact(
+            promotion_artifact,
+            expected_candidate="v64_ckpt50",
+            expected_pipeline_code_sha256=compute_pipeline_code_sha256(),
+        )
+        if not ok_promo:
+            raise RuntimeError(
+                "Fail-closed release gate REJECTED promotion artifact "
+                f"{promotion_artifact}: {', '.join(promo_reasons)}"
+            )
 
     assets: list[tuple[str, Path]] = []
 
@@ -219,15 +292,26 @@ def build_release_bundle(
     assets.append((src_zip.name, src_zip))
 
     if include_weights:
-        lora_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-lora-v64-ckpt50.zip"
-        n_lora = pack_checkpoint_dir(project_root, "checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora", lora_zip)
-        print(f"[Pack] {lora_zip.name}: {n_lora} files ({lora_zip.stat().st_size / (1024*1024):.1f} MB)", flush=True)
-        assets.append((lora_zip.name, lora_zip))
+        if legacy_v5:
+            lora_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-lora-v5-clean.zip"
+            n_lora = pack_checkpoint_dir(project_root, "checkpoints/dpo_qwen3_4b_v5_clean/final_lora", lora_zip)
+            print(f"[Pack] {lora_zip.name}: {n_lora} files ({lora_zip.stat().st_size / (1024*1024):.1f} MB)", flush=True)
+            assets.append((lora_zip.name, lora_zip))
 
-        proxy_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-proxy-v6.zip"
-        n_proxy = pack_checkpoint_dir(project_root, "checkpoints/vip_proxy_qwen05b_v6/best", proxy_zip)
-        print(f"[Pack] {proxy_zip.name}: {n_proxy} files ({proxy_zip.stat().st_size / (1024*1024):.1f} MB)", flush=True)
-        assets.append((proxy_zip.name, proxy_zip))
+            proxy_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-proxy-v5-clean.zip"
+            n_proxy = pack_checkpoint_dir(project_root, "checkpoints/vip_proxy_qwen05b_v5_clean/best", proxy_zip)
+            print(f"[Pack] {proxy_zip.name}: {n_proxy} files ({proxy_zip.stat().st_size / (1024*1024):.1f} MB)", flush=True)
+            assets.append((proxy_zip.name, proxy_zip))
+        else:
+            lora_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-lora-v64-ckpt50.zip"
+            n_lora = pack_checkpoint_dir(project_root, "checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora", lora_zip)
+            print(f"[Pack] {lora_zip.name}: {n_lora} files ({lora_zip.stat().st_size / (1024*1024):.1f} MB)", flush=True)
+            assets.append((lora_zip.name, lora_zip))
+
+            proxy_zip = target_dir / f"sinphony-paper-{VERSION_TAG}-proxy-v6.zip"
+            n_proxy = pack_checkpoint_dir(project_root, "checkpoints/vip_proxy_qwen05b_v6/best", proxy_zip)
+            print(f"[Pack] {proxy_zip.name}: {n_proxy} files ({proxy_zip.stat().st_size / (1024*1024):.1f} MB)", flush=True)
+            assets.append((proxy_zip.name, proxy_zip))
 
     checksum_rows: list[tuple[str, str, float]] = []
     manifest_lines: list[str] = []
@@ -247,6 +331,7 @@ def build_release_bundle(
         "assets": [{"name": n, "sha256": d, "size_mb": round(s, 2)} for n, d, s in checksum_rows],
         "sha256_file": str(sha_path),
         "release_notes": str(notes_path),
+        "promotion_verified": promo_summary,
     }
 
 
@@ -254,10 +339,30 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Package Sinphony Paper for GitHub Release")
     parser.add_argument("--out-dir", type=str, default="", help="Output directory (default: dist/github_release)")
     parser.add_argument("--source-only", action="store_true", help="Only package source zip (skip model weights)")
+    parser.add_argument(
+        "--promotion-artifact",
+        type=str,
+        default="",
+        help="Path to single-run unified-fair JSON with verdict=PROMOTE_ELIGIBLE (required for promoted non-V5 weight packaging)",
+    )
+    parser.add_argument(
+        "--legacy-v5",
+        action="store_true",
+        help="Package baseline V5 Clean weights instead of promoted candidate",
+    )
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir) if args.out_dir else None
-    build_release_bundle(PROJECT_ROOT, out_dir=out_dir, include_weights=not args.source_only)
+    promo_p = Path(args.promotion_artifact) if args.promotion_artifact else None
+    if promo_p is not None and not promo_p.is_absolute():
+        promo_p = PROJECT_ROOT / promo_p
+    build_release_bundle(
+        PROJECT_ROOT,
+        out_dir=out_dir,
+        include_weights=not args.source_only,
+        promotion_artifact=promo_p,
+        legacy_v5=bool(args.legacy_v5),
+    )
 
 
 if __name__ == "__main__":

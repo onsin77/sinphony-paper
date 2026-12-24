@@ -66,11 +66,11 @@ def _manifest_matches(manifest_path: Path, expected_fp: str) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Merge Sinphony LoRA in BF16 and quantize to GGUF (default: V6.4-ckpt50)")
+    parser = argparse.ArgumentParser(description="Merge Sinphony LoRA in BF16 and quantize to GGUF (production default: V5 Clean)")
     parser.add_argument("--base-model", type=str, default="Qwen/Qwen3-4B-Instruct-2507")
-    parser.add_argument("--lora-dir", type=str, default="checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora")
-    parser.add_argument("--out-dir", type=str, default="checkpoints/gguf_v64_ckpt50")
-    parser.add_argument("--name-prefix", type=str, default="sinphony_qwen3_4b_v64_ckpt50", help="Output GGUF filename prefix")
+    parser.add_argument("--lora-dir", type=str, default="checkpoints/dpo_qwen3_4b_v5_clean/final_lora")
+    parser.add_argument("--out-dir", type=str, default="checkpoints/gguf_v5_clean")
+    parser.add_argument("--name-prefix", type=str, default="sinphony_qwen3_4b_v5_clean", help="Output GGUF filename prefix")
     parser.add_argument("--quants", nargs="+", default=["Q8_0", "Q6_K"], help="Quantization types (e.g. Q8_0 Q6_K Q4_K_M)")
     parser.add_argument("--llama-dir", type=str, default=".cache/llama_cpp")
     parser.add_argument("--keep-temp", action="store_true", help="Keep merged BF16 & F16 GGUF temp artifacts")

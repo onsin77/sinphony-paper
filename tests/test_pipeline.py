@@ -815,13 +815,10 @@ def test_v13_p0_p1_hardening_and_pdf_docx_guards(tmp_path: Path) -> None:
     assert any("Indented first line" in t and "Continuation second line" in t for t in conv_texts)
     assert stats["body_paras"] == 2  # Body para + Acknowledgements body para (exited in_refs cleanly!)
 
-    # P1-4 / v1.6: resolve_best_adapter prefers V6.4-ckpt50 LoRA (falling back to V5 clean) when weights are present
+    # P1-4 / v1.6.1 (HOLD_DEFAULT_V5): resolve_best_adapter keeps V5 clean LoRA as default when weights are present
     from scripts.infer_rewrite import resolve_best_adapter
 
-    if (root / "checkpoints" / "dpo_qwen3_4b_v64_ckpt50" / "final_lora").exists():
-        best_adapter = resolve_best_adapter(cfg, "auto")
-        assert best_adapter is not None and "v64_ckpt50" in str(best_adapter)
-    elif (root / "checkpoints" / "dpo_qwen3_4b_v5_clean" / "final_lora").exists():
+    if (root / "checkpoints" / "dpo_qwen3_4b_v5_clean" / "final_lora").exists():
         best_adapter = resolve_best_adapter(cfg, "auto")
         assert best_adapter is not None and "v5_clean" in str(best_adapter)
 
@@ -4288,7 +4285,7 @@ def test_v641_tiered_nli_cap_and_penalty():
     rel_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rel_mod)
 
-    assert "v6.4.2" in rel_mod.PIPELINE_GATE_VERSION and "nlitier" in rel_mod.PIPELINE_GATE_VERSION and "localfc" in rel_mod.PIPELINE_GATE_VERSION
+    assert "v6.4.3" in rel_mod.PIPELINE_GATE_VERSION and "nlitier" in rel_mod.PIPELINE_GATE_VERSION and "eqref" in rel_mod.PIPELINE_GATE_VERSION
     # Low-risk (<0.35): strict 0.06 ceiling (blocks 0.15-0.25 outliers like psychology p#7)
     assert rel_mod.effective_nli_contra_max(0.10, 0.25, use_llm_fact_critic=False) == 0.06
     assert rel_mod.effective_nli_contra_max(0.34, 0.25, use_llm_fact_critic=True) == 0.06
@@ -4309,7 +4306,7 @@ def test_v641_tiered_nli_cap_and_penalty():
 
 
 def test_v16_v64_ckpt50_defaults_fallback_and_dual_gate8(tmp_path: Path, monkeypatch) -> None:
-    """Verify v1.6 defaults prefer V6.4-ckpt50 + V6 Proxy, fall back cleanly to legacy V5, and support dual Gate 8 policies."""
+    """Verify v1.6.1 strict HOLD_DEFAULT_V5 production defaults, opt-in experimental V6.4-ckpt50 override, EQ_REF protection, and dual Gate 8 policies."""
     import importlib.util
 
     from app.sinphony_server import SinphonyApp
@@ -4325,49 +4322,61 @@ def test_v16_v64_ckpt50_defaults_fallback_and_dual_gate8(tmp_path: Path, monkeyp
     assert rel_mod.infer_model_version(Path("sinphony_qwen3_4b_v64_ckpt50_Q8_0.gguf"), "", "local") == "v6.4-ckpt50"
     assert rel_mod.infer_model_version(None, "checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora", "cascade") == "v6.4-ckpt50"
 
-    # 2. Default proxy/lora resolution: prefers V6.4-ckpt50 + V6 Proxy, falls back to V5 if only V5 installed
+    # 2. Strict HOLD_DEFAULT_V5: production defaults remain V5 Clean even if experimental V6.4-ckpt50 weights exist on disk!
     iso = tmp_path / "iso_repo"
     (iso / "checkpoints" / "vip_proxy_qwen05b_v5_clean" / "best").mkdir(parents=True)
     (iso / "checkpoints" / "vip_proxy_qwen05b_v5_clean" / "best" / "model.safetensors").write_bytes(b"0" * 64)
     (iso / "checkpoints" / "dpo_qwen3_4b_v5_clean" / "final_lora").mkdir(parents=True)
     (iso / "checkpoints" / "dpo_qwen3_4b_v5_clean" / "final_lora" / "adapter_model.safetensors").write_bytes(b"0" * 64)
-    assert rel_mod.resolve_default_proxy_rel("", iso) == rel_mod.LEGACY_PROXY_REL
-    assert rel_mod.resolve_default_lora_rel("", iso) == rel_mod.LEGACY_LORA_REL
-
-    app_v5 = SinphonyApp(project_root=iso)
-    st_v5 = app_v5.get_model_status()
-    assert st_v5["all_ready"] is True and st_v5["model_tier"] == "v5_clean"
-    assert "v5_clean" in st_v5["lora_path"] and "v5_clean" in st_v5["proxy_path"]
-
-    # Add V6.4-ckpt50 + V6 Proxy -> immediately takes priority over legacy V5!
     (iso / "checkpoints" / "vip_proxy_qwen05b_v6" / "best").mkdir(parents=True)
     (iso / "checkpoints" / "vip_proxy_qwen05b_v6" / "best" / "model.safetensors").write_bytes(b"0" * 64)
     (iso / "checkpoints" / "dpo_qwen3_4b_v64_ckpt50" / "final_lora").mkdir(parents=True)
     (iso / "checkpoints" / "dpo_qwen3_4b_v64_ckpt50" / "final_lora" / "adapter_model.safetensors").write_bytes(b"0" * 64)
-    assert rel_mod.resolve_default_proxy_rel("", iso) == rel_mod.DEFAULT_PROXY_REL
-    assert rel_mod.resolve_default_lora_rel("", iso) == rel_mod.DEFAULT_LORA_REL
-    st_v64 = app_v5.get_model_status()
-    assert st_v64["all_ready"] is True and st_v64["model_tier"] == "v6.4-ckpt50"
-    assert "v64_ckpt50" in st_v64["lora_path"] and "v6/best" in st_v64["proxy_path"]
 
-    # Explicit override always wins
-    assert rel_mod.resolve_default_proxy_rel("checkpoints/custom/best", iso) == "checkpoints/custom/best"
-    assert rel_mod.resolve_default_lora_rel("checkpoints/custom/lora", iso) == "checkpoints/custom/lora"
+    assert rel_mod.resolve_default_proxy_rel("", iso) == rel_mod.DEFAULT_PROXY_REL and "v5_clean" in rel_mod.DEFAULT_PROXY_REL
+    assert rel_mod.resolve_default_lora_rel("", iso) == rel_mod.DEFAULT_LORA_REL and "v5_clean" in rel_mod.DEFAULT_LORA_REL
 
-    # 3. find_v5_gguf_model search order: DEFAULT_GGUF_DIR (v64_ckpt50) -> LEGACY_GGUF_DIR (v5_clean)
+    app_v5 = SinphonyApp(project_root=iso)
+    st_v5 = app_v5.get_model_status()
+    assert st_v5["all_ready"] is True and st_v5["model_tier"] == "v5_clean"
+    assert st_v5["experimental_v64_available"] is True
+    assert "v5_clean" in st_v5["lora_path"] and "v5_clean" in st_v5["proxy_path"]
+
+    # Explicit opt-in override for experimental V6.4-ckpt50 + V6 Proxy always works
+    assert rel_mod.resolve_default_proxy_rel(rel_mod.EXPERIMENTAL_PROXY_REL, iso) == rel_mod.EXPERIMENTAL_PROXY_REL
+    assert rel_mod.resolve_default_lora_rel(rel_mod.EXPERIMENTAL_LORA_REL, iso) == rel_mod.EXPERIMENTAL_LORA_REL
+
+    # 3. find_v5_gguf_model default strictly uses V5 Clean unless explicitly overridden
     monkeypatch.delenv("SINPHONY_GGUF", raising=False)
     monkeypatch.delenv("SINPHONY_V5_GGUF", raising=False)
-    assert "gguf_v64_ckpt50" in str(llb.DEFAULT_GGUF_DIR)
-    assert "gguf_v5_clean" in str(llb.LEGACY_GGUF_DIR)
-    assert llb.PREFERRED_GGUF_NAMES[0] == "sinphony_qwen3_4b_v64_ckpt50_Q8_0.gguf"
-    assert llb.PREFERRED_GGUF_NAMES[1] == "sinphony_qwen3_4b_v64_ckpt50_Q6_K.gguf"
+    assert "gguf_v5_clean" in str(llb.DEFAULT_GGUF_DIR)
+    assert "gguf_v64_ckpt50" in str(llb.EXPERIMENTAL_GGUF_DIR)
+    assert llb.PREFERRED_GGUF_NAMES[0] == "sinphony_qwen3_4b_v5_clean_Q8_0.gguf"
 
-    # 4. Version badge consistency across README_RELEASE.md, index.html, and pyproject.toml
-    assert "v1.6" in (PROJECT_ROOT / "README_RELEASE.md").read_text(encoding="utf-8")
-    assert ">v1.6<" in (PROJECT_ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
-    assert 'version = "1.6.0"' in (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    # 4. v6.4.3 EQ_REF rigid protection: dropping 公式(4) or (2) in 公式(1)和(2) MUST fail check_rigid_tokens!
+    assert not check_rigid_tokens(
+        "用户与电影的完整初级特征表示如公式(4)所示。",
+        "用户与电影的完整初级特征表示采用拼接融合。",
+    ).passed
+    assert check_rigid_tokens(
+        "用户与电影的完整初级特征表示如公式(4)所示。",
+        "用户与电影特征拼接见式（4）。",
+    ).passed
+    assert not check_rigid_tokens(
+        "由公式(1)和(2)分别计算出用户特征与电影特征。",
+        "由公式(1)计算出用户特征与电影特征。",
+    ).passed
+    assert check_rigid_tokens(
+        "由公式(1)和(2)分别计算出用户特征与电影特征。",
+        "依据式（1）与公式（2）得到用户与电影特征。",
+    ).passed
 
-    # 5. Dual-mode Gate 8 policy verification (online_strict vs local_relative)
+    # 5. Version badge consistency across README_RELEASE.md, index.html, and pyproject.toml
+    assert "v1.6.1" in (PROJECT_ROOT / "README_RELEASE.md").read_text(encoding="utf-8")
+    assert ">v1.6.1<" in (PROJECT_ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'version = "1.6.1"' in (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+
+    # 6. Dual-mode Gate 8 policy verification (online_strict vs local_relative)
     ev_p = PROJECT_ROOT / "scripts" / "30_eval_v6_blind_benchmark.py"
     spec_ev = importlib.util.spec_from_file_location("ev30_v16_test", str(ev_p))
     assert spec_ev is not None and spec_ev.loader is not None
@@ -4385,6 +4394,164 @@ def test_v16_v64_ckpt50_defaults_fallback_and_dual_gate8(tmp_path: Path, monkeyp
     ok_local, reasons_local, _ = ev30.verify_fact_audit_gate8(fa_mock, cand_tag="v64_ckpt50", min_factual_ok_rate=0.95, min_fully_clean_rate=0.92)
     assert ok_strict is False
     assert ok_local is True and not reasons_local
+
+
+def test_v642_audit_heterogeneous_gate8_floor_tiebreak_and_release_gate(tmp_path: Path) -> None:
+    """Verify P1-2 heterogeneous Gate 8 anti-circularity, Gate 1 0.00%-floor confidence tie-break, and fail-closed pack_github_release gate."""
+    import importlib.util
+    import json
+
+    from scripts.pack_github_release import build_release_bundle, verify_promotion_artifact
+
+    spec_33 = importlib.util.spec_from_file_location("audit33_test", str(PROJECT_ROOT / "scripts" / "33_audit_fact_fidelity.py"))
+    assert spec_33 is not None and spec_33.loader is not None
+    aud33 = importlib.util.module_from_spec(spec_33)
+    spec_33.loader.exec_module(aud33)
+
+    spec_30 = importlib.util.spec_from_file_location("ev30_audit_test", str(PROJECT_ROOT / "scripts" / "30_eval_v6_blind_benchmark.py"))
+    assert spec_30 is not None and spec_30.loader is not None
+    ev30 = importlib.util.module_from_spec(spec_30)
+    spec_30.loader.exec_module(ev30)
+
+    # 1. Independent peer-review prompt strictly differs from fact_guard prompts & fails closed on bad/contradictory JSON
+    ind_sha = aud33._sha256_text(aud33.INDEPENDENT_PEER_REVIEW_PROMPT)
+    assert ind_sha != aud33._sha256_text(aud33.FACT_CRITIC_SYSTEM_PROMPT)
+    assert ind_sha != aud33._sha256_text(aud33.STRICT_HIGH_RISK_FACT_PROMPT)
+
+    class _FakeReasoner:
+        def __init__(self, reply: str) -> None:
+            self.reply = reply
+
+        def chat(self, **_kw) -> str:
+            return self.reply
+
+    # Clean JSON passes
+    r_ok = aud33.audit_candidate_independent(
+        "实验提升10%，且无显著过拟合。",
+        "实证结果显示增幅达10%，未出现显著过拟合。",
+        ds_client=_FakeReasoner('{"number_entity_intact": true, "logic_polarity_intact": true, "terminology_intact": true, "academic_fluency_ok": true, "issue": "OK"}'),
+    )
+    assert r_ok.audited and r_ok.factual_ok and r_ok.fully_clean
+
+    # Contradictory issue with all-true booleans fails closed!
+    r_contra = aud33.audit_candidate_independent(
+        "实验提升10%，且无显著过拟合。",
+        "实证结果显示增幅达10%，未出现显著过拟合。",
+        ds_client=_FakeReasoner('{"number_entity_intact": true, "logic_polarity_intact": true, "terminology_intact": true, "academic_fluency_ok": true, "issue": "主语错位"}'),
+    )
+    assert r_contra.audited and (not r_contra.factual_ok) and (not r_contra.fully_clean)
+
+    # Non-bool string "true" fails closed!
+    r_bad = aud33.audit_candidate_independent(
+        "实验提升10%，且无显著过拟合。",
+        "实证结果显示增幅达10%，未出现显著过拟合。",
+        ds_client=_FakeReasoner('{"number_entity_intact": "true", "logic_polarity_intact": true, "terminology_intact": true, "academic_fluency_ok": true, "issue": "OK"}'),
+    )
+    assert (not r_bad.audited) and (not r_bad.factual_ok)
+
+    # 2. Anti-circularity Gate 8: when require_independent_auditor=True, same_critic JSON is REJECTED!
+    fa_same = {
+        "schema_version": "fact_audit_v1",
+        "provenance": {"auditor_mode": "same_critic", "model": "deepseek-chat", "independent_auditor": False},
+        "arms": {
+            "v5": {"rewritten_total": 80, "audited": 80, "unaudited_count": 0, "factual_ok_count": 80, "factual_ok_rate": 1.0, "fully_clean_count": 80, "fully_clean_rate": 1.0},
+            "v64_ckpt50": {"rewritten_total": 89, "audited": 89, "unaudited_count": 0, "factual_ok_count": 89, "factual_ok_rate": 1.0, "fully_clean_count": 89, "fully_clean_rate": 1.0},
+        },
+    }
+    ok_circ, reasons_circ, _ = ev30.verify_fact_audit_gate8(fa_same, cand_tag="v64_ckpt50", require_independent_auditor=True)
+    assert ok_circ is False and "circular_same_critic_audit_rejected" in reasons_circ
+
+    fa_ind = {
+        **fa_same,
+        "provenance": {"auditor_mode": "independent_reasoner", "model": "deepseek-reasoner", "independent_auditor": True},
+    }
+    ok_ind, reasons_ind, _ = ev30.verify_fact_audit_gate8(fa_ind, cand_tag="v64_ckpt50", require_independent_auditor=True)
+    assert ok_ind is True and not reasons_ind
+
+    # 3. Gate 1 exact 0.00% floor tie-break: passes only if cand_conf <= v5_conf; fails if cand_conf > v5_conf
+    base_arm = {
+        "zhuque_scored_papers": 9,
+        "zhuque_zero_pct_papers": 9,
+        "bge_mean": 0.96,
+        "nli_contra_mean": 0.005,
+        "rigid_pass_rate": 1.0,
+        "typo_leaks_total": 0,
+        "qualitative_audit": {"hallucinated_en_paras": 0, "spurious_cjk_space_paras": 0},
+    }
+    g_tie_win = ev30.evaluate_unified_promotion_gates(
+        cand_tag="v64_ckpt50",
+        arm_summary={
+            "v5": {**base_arm, "zhuque_mean_pct": 0.0, "zhuque_mean_conf": 0.040},
+            "v64_ckpt50": {**base_arm, "zhuque_mean_pct": 0.0, "zhuque_mean_conf": 0.025},
+        },
+        leak_overlaps=0,
+        g7_ok=True,
+        g8_ok=True,
+    )
+    assert g_tie_win["gate_1_zhuque_mean_lt_v5_and_lt_4_33"] is True and g_tie_win["verdict"] == "PROMOTE_ELIGIBLE"
+
+    g_tie_lose = ev30.evaluate_unified_promotion_gates(
+        cand_tag="v64_ckpt50",
+        arm_summary={
+            "v5": {**base_arm, "zhuque_mean_pct": 0.0, "zhuque_mean_conf": 0.020},
+            "v64_ckpt50": {**base_arm, "zhuque_mean_pct": 0.0, "zhuque_mean_conf": 0.045},
+        },
+        leak_overlaps=0,
+        g7_ok=True,
+        g8_ok=True,
+    )
+    assert g_tie_lose["gate_1_zhuque_mean_lt_v5_and_lt_4_33"] is False and g_tie_lose["verdict"] == "HOLD_DEFAULT_V5"
+
+    # 4. Fail-closed pack_github_release gate rejects missing, HOLD, or circular artifacts
+    try:
+        build_release_bundle(PROJECT_ROOT, out_dir=tmp_path / "dist_no_art", include_weights=True, promotion_artifact=None)
+        assert False, "Expected fail-closed rejection without --promotion-artifact"
+    except RuntimeError as exc:
+        assert "promotion-artifact" in str(exc)
+
+    hold_art = tmp_path / "hold.json"
+    hold_art.write_text(json.dumps({"overall": {"verdict": "HOLD_DEFAULT_V5", "primary_candidate": "v64_ckpt50", "promotion_gates": {"all_passed": False, "failed_gates": ["gate_1"]}}}), encoding="utf-8")
+    ok_h, r_h, _ = verify_promotion_artifact(hold_art, expected_candidate="v64_ckpt50")
+    assert ok_h is False and any("verdict_not_promote_eligible" in x for x in r_h)
+
+    circ_art = tmp_path / "circ.json"
+    circ_art.write_text(
+        json.dumps(
+            {
+                "overall": {
+                    "verdict": "PROMOTE_ELIGIBLE",
+                    "primary_candidate": "v64_ckpt50",
+                    "with_fact_check": True,
+                    "pipeline_code_sha256": "abc",
+                    "promotion_gates": {"all_passed": True, "failed_gates": []},
+                    "arms": {"v64_ckpt50": {"fact_fidelity_audit": {"independent_auditor": False}}},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    ok_c, r_c, _ = verify_promotion_artifact(circ_art, expected_candidate="v64_ckpt50", expected_pipeline_code_sha256="abc")
+    assert ok_c is False and "non_independent_fact_audit_under_fact_check" in r_c
+
+    good_art = tmp_path / "good.json"
+    good_art.write_text(
+        json.dumps(
+            {
+                "overall": {
+                    "verdict": "PROMOTE_ELIGIBLE",
+                    "primary_candidate": "v64_ckpt50",
+                    "with_fact_check": True,
+                    "pipeline_code_sha256": "abc",
+                    "promotion_gates": {"all_passed": True, "failed_gates": []},
+                    "arms": {"v64_ckpt50": {"fact_fidelity_audit": {"independent_auditor": True}}},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    ok_g, r_g, _ = verify_promotion_artifact(good_art, expected_candidate="v64_ckpt50", expected_pipeline_code_sha256="abc")
+    assert ok_g is True and not r_g
+
 
 
 

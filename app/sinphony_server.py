@@ -55,7 +55,7 @@ from src.zhuque_client import ZHUQUE_ENDPOINT, _load_dotenv_key as _load_zq_key
 from src.zhuque_eval import evaluate_paper_with_zhuque, get_api_key_status, save_api_keys_to_env
 
 APP_NAME = "Sinphony Paper"
-APP_VERSION = "v1.6.0"
+APP_VERSION = "v1.6.1"
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
 MAX_DOCX_UNCOMPRESSED_BYTES = 300 * 1024 * 1024  # 300 MB zip-bomb cap
 ALLOWED_EXTENSIONS = {".docx", ".pdf"}
@@ -583,39 +583,27 @@ class SinphonyApp:
         def _has_proxy(d: Path) -> bool:
             return (d / "model.safetensors").exists() or (d / "pytorch_model.bin").exists()
 
-        v64_lora_rel = "checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora"
         v5_lora_rel = "checkpoints/dpo_qwen3_4b_v5_clean/final_lora"
-        v6_proxy_rel = "checkpoints/vip_proxy_qwen05b_v6/best"
         v5_proxy_rel = "checkpoints/vip_proxy_qwen05b_v5_clean/best"
-        v64_gguf_dir = self.project_root / "checkpoints" / "gguf_v64_ckpt50"
         v5_gguf_dir = self.project_root / "checkpoints" / "gguf_v5_clean"
+        exp_lora_rel = "checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora"
+        exp_proxy_rel = "checkpoints/vip_proxy_qwen05b_v6/best"
 
-        if _has_lora(self.project_root / v64_lora_rel):
-            lora_rel, lora_tier = v64_lora_rel, "v6.4-ckpt50"
-        elif _has_lora(self.project_root / v5_lora_rel):
-            lora_rel, lora_tier = v5_lora_rel, "v5_clean"
-        else:
-            lora_rel, lora_tier = v64_lora_rel, "missing"
-
-        if _has_proxy(self.project_root / v6_proxy_rel):
-            proxy_rel = v6_proxy_rel
-        elif _has_proxy(self.project_root / v5_proxy_rel):
-            proxy_rel = v5_proxy_rel
-        else:
-            proxy_rel = v6_proxy_rel
-
+        lora_rel = v5_lora_rel
+        proxy_rel = v5_proxy_rel
         lora_dir = self.project_root / lora_rel
         proxy_dir = self.project_root / proxy_rel
-        gguf_best = find_v5_gguf_model(gguf_dir=v64_gguf_dir) or find_v5_gguf_model(gguf_dir=v5_gguf_dir)
-        gguf_dir = gguf_best.parent if gguf_best is not None else v64_gguf_dir
+        gguf_best = find_v5_gguf_model(gguf_dir=v5_gguf_dir)
+        gguf_dir = gguf_best.parent if gguf_best is not None else v5_gguf_dir
         gguf_files = sorted(gguf_dir.glob("*.gguf")) if gguf_dir.exists() else []
         llama_bin = find_llama_server_binary()
         lora_ok = _has_lora(lora_dir)
         proxy_ok = _has_proxy(proxy_dir)
         llama_ready = bool(gguf_best is not None and llama_bin is not None)
-        model_tier = "v6.4-ckpt50" if (lora_tier == "v6.4-ckpt50" or (gguf_best is not None and "v64_ckpt50" in gguf_best.name)) else lora_tier
+        exp_v64_ready = bool(_has_lora(self.project_root / exp_lora_rel) and _has_proxy(self.project_root / exp_proxy_rel))
         return {
-            "model_tier": model_tier,
+            "model_tier": "v5_clean" if (lora_ok or llama_ready) else "missing",
+            "experimental_v64_available": exp_v64_ready,
             "lora_ready": lora_ok,
             "lora_path": lora_rel,
             "lora_size_mb": _dir_size_mb(lora_dir) if lora_ok else 0.0,
@@ -782,12 +770,12 @@ class SinphonyApp:
         models = self.get_model_status()
         if not models["proxy_ready"]:
             raise RuntimeError(
-                "未检测到本地检测裁判模型（checkpoints/vip_proxy_qwen05b_v6/best 或旧版 v5_clean）。"
+                "未检测到本地 V5 检测裁判模型（checkpoints/vip_proxy_qwen05b_v5_clean/best）。"
                 "请先从 GitHub Release 下载权重并运行 `python scripts/install_models.py`。"
             )
         if engine in ("cascade", "local") and not (models["lora_ready"] or models["gguf_ready"]):
             raise RuntimeError(
-                "未检测到本地 Qwen3-4B 洗指纹权重（checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora 或 GGUF / 旧版 v5_clean）。"
+                "未检测到本地 Qwen3-4B V5 洗指纹权重（checkpoints/dpo_qwen3_4b_v5_clean/final_lora 或 GGUF）。"
                 "请先运行 `python scripts/install_models.py`，或临时切换为 `api` 引擎。"
             )
 
@@ -828,7 +816,7 @@ class SinphonyApp:
                         "output_filename": out_name,
                         "report_prefix": str(rep_prefix),
                         "status": "running",
-                        "stage": "正在初始化 Sinphony Paper v1.6 引擎…",
+                        "stage": "正在初始化 Sinphony Paper v1.6.1 引擎…",
                         "percent": 4,
                         "error": "",
                         "finished_at": None,
@@ -1059,7 +1047,7 @@ class SinphonyApp:
         if "[PDF->DOCX]" in line:
             return "PDF 结构化解析完成，准备风险扫描", max(cur_pct, 10)
         if "[Phase 1/4]" in line:
-            return "阶段 1/5 · 本地 V6 检测裁判扫描原稿", max(cur_pct, 16)
+            return "阶段 1/5 · 本地 V5 检测裁判扫描原稿", max(cur_pct, 16)
         if "[Phase 2/4]" in line:
             return "阶段 2/5 · DeepSeek 多源语义重构", max(cur_pct, 34)
         if "[Phase 3/4]" in line:
@@ -1067,12 +1055,12 @@ class SinphonyApp:
             if m:
                 done, total = int(m.group(1)), max(int(m.group(2)), 1)
                 pct = 48 + int(26 * (done / total))
-                return f"阶段 3/5 · 本地 Qwen3-4B V6.4 洗指纹（{done}/{total} 段）", max(cur_pct, pct)
-            return "阶段 3/5 · 本地 Qwen3-4B V6.4 去指纹采样", max(cur_pct, 48)
+                return f"阶段 3/5 · 本地 Qwen3-4B V5 洗指纹（{done}/{total} 段）", max(cur_pct, pct)
+            return "阶段 3/5 · 本地 Qwen3-4B V5 去指纹采样", max(cur_pct, 48)
         if "[Phase 4/4]" in line:
             return "阶段 4/5 · 多维保真门禁与事实核查", max(cur_pct, 78)
         if "[Phase 4b/4]" in line:
-            return "阶段 4b/5 · 高风险段 V6.4 外科精修与强制洗指纹", max(cur_pct, 86)
+            return "阶段 4b/5 · 高风险段 V5 外科精修与强制洗指纹", max(cur_pct, 86)
         if "[Phase 5b/5]" in line:
             return "阶段 5b/5 · 针对朱雀标红报告闭环靶向再降", max(cur_pct, 95)
         if "[Phase 5/5]" in line:

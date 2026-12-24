@@ -231,6 +231,7 @@ def verify_fact_audit_gate8(
     min_factual_ok_rate: float = 0.97,
     min_fully_clean_rate: float = 0.95,
     baseline_tag: str = "v5",
+    require_independent_auditor: bool = False,
 ) -> tuple[bool, list[str], dict[str, Any]]:
     """Strict fail-closed verification of Gate 8 (versioned DeepSeek LLM Fact Fidelity Audit)."""
     reasons: list[str] = []
@@ -238,6 +239,10 @@ def verify_fact_audit_gate8(
         return False, ["fact_audit_json_missing"], {}
     if str(fact_audit_data.get("schema_version") or "") != "fact_audit_v1":
         reasons.append(f"unexpected_schema_version:{fact_audit_data.get('schema_version')}")
+    prov = fact_audit_data.get("provenance") or {}
+    is_independent = bool(prov.get("independent_auditor", False))
+    if require_independent_auditor and not is_independent:
+        reasons.append("circular_same_critic_audit_rejected")
     arms_map = fact_audit_data.get("arms") or {}
     arm_rec = arms_map.get(cand_tag)
     if not isinstance(arm_rec, dict):
@@ -271,6 +276,9 @@ def verify_fact_audit_gate8(
         if f_ok_rate < base_f_ok:
             reasons.append(f"factual_ok_below_{baseline_tag}:{f_ok_rate:.4f}<{base_f_ok:.4f}")
     summary = {
+        "auditor_mode": str(prov.get("auditor_mode") or "same_critic"),
+        "auditor_model": str(prov.get("model") or ""),
+        "independent_auditor": is_independent,
         "rewritten_total": rew_total,
         "audited": audited,
         "factual_ok_count": int(arm_rec.get("factual_ok_count", 0) or 0),
@@ -283,6 +291,9 @@ def verify_fact_audit_gate8(
         "severe_colloquial_in_fact_fail": int(arm_rec.get("severe_colloquial_in_fact_fail", 0) or 0),
         "severe_colloquial_in_tone_only": int(arm_rec.get("severe_colloquial_in_tone_only", 0) or 0),
         "active_cache_tokens": int(arm_rec.get("active_cache_tokens", 0) or 0),
+        "session_new_api_calls": int(arm_rec.get("session_new_api_calls", 0) or 0),
+        "session_cache_hits": int(arm_rec.get("session_cache_hits", 0) or 0),
+        "session_new_billed_tokens": int(arm_rec.get("session_new_billed_tokens", 0) or 0),
         "arm_qa_sha256": str(arm_rec.get("arm_qa_sha256") or ""),
     }
     return (len(reasons) == 0), reasons, summary
@@ -310,6 +321,8 @@ def evaluate_unified_promotion_gates(
 
     cand_zq = cand.get("zhuque_mean_pct")
     v5_zq = v5.get("zhuque_mean_pct")
+    cand_conf = cand.get("zhuque_mean_conf")
+    v5_conf = v5.get("zhuque_mean_conf")
     cand_scored = int(cand.get("zhuque_scored_papers", 0) or 0)
     cand_zero = int(cand.get("zhuque_zero_pct_papers", 0) or 0)
     cand_bge = float(cand.get("bge_mean", 0.0) or 0.0)
@@ -317,14 +330,23 @@ def evaluate_unified_promotion_gates(
     cand_rigid = float(cand.get("rigid_pass_rate", 0.0) or 0.0)
     cand_typo = int(cand.get("typo_leaks_total", 1) or 0)
 
+    # Gate 1: strictly better Zhuque mean than V5 (and <4.33%); if V5 itself hits exact 0.00% floor,
+    # candidate must also hit 0.00% floor with non-worse/lower softmax confidence.
+    if cand_scored == n_papers and cand_zq is not None and v5_zq is not None:
+        if float(v5_zq) > 0.0:
+            g1_pass = bool(float(cand_zq) < float(v5_zq) and float(cand_zq) < 4.33)
+        else:
+            g1_pass = bool(
+                abs(float(cand_zq)) < 1e-6
+                and cand_conf is not None
+                and v5_conf is not None
+                and float(cand_conf) <= float(v5_conf)
+            )
+    else:
+        g1_pass = False
+
     gate_checks: dict[str, bool] = {
-        "gate_1_zhuque_mean_lt_v5_and_lt_4_33": bool(
-            cand_scored == n_papers
-            and cand_zq is not None
-            and v5_zq is not None
-            and float(cand_zq) < float(v5_zq)
-            and float(cand_zq) < 4.33
-        ),
+        "gate_1_zhuque_mean_lt_v5_and_lt_4_33": g1_pass,
         "gate_2_zero_pct_papers_ge_8_of_9": bool(cand_scored == n_papers and cand_zero >= 8),
         "gate_3_bge_ge_094": bool(cand_bge >= 0.94),
         "gate_4_nli_contra_le_0015": bool(cand_nli <= 0.015),
@@ -383,7 +405,7 @@ def _validate_cached_arm_qa(
         return False, f"fact_check_mismatch:{summary.get('fact_check_enabled')}!={expected_fact_check}"
     if expected_n_paras > 0 and int(summary.get("n_paras", -1) or -1) != int(expected_n_paras):
         return False, f"n_paras_mismatch:{summary.get('n_paras')}!={expected_n_paras}"
-    if expected_gguf and expected_engine == "local":
+    if expected_gguf and expected_engine in ("local", "cascade"):
         cached_gguf = str(summary.get("local_gguf") or "")
         if not cached_gguf:
             return False, "gguf_missing"
@@ -2100,6 +2122,7 @@ def run_unified_fair_benchmark(
                 expected_arm_dir=arm_dirs[tag],
                 min_factual_ok_rate=g8_min_f_ok,
                 min_fully_clean_rate=g8_min_clean,
+                require_independent_auditor=bool(args.with_fact_check),
             )
             if g8_arm_summary:
                 arm_summary[tag]["fact_fidelity_audit"] = {
@@ -2187,6 +2210,7 @@ def run_unified_fair_benchmark(
                 expected_arm_dir=arm_dirs[tag],
                 min_factual_ok_rate=g8_min_f_ok,
                 min_fully_clean_rate=g8_min_clean,
+                require_independent_auditor=bool(args.with_fact_check),
             )
         per_arm_promotion_gates[tag] = evaluate_unified_promotion_gates(
             cand_tag=tag,
@@ -2340,10 +2364,21 @@ def run_unified_fair_benchmark(
         ),
     ]
     if fact_audit_data is not None:
+        fa_prov = fact_audit_data.get("provenance") or {}
+        fa_ta = fact_audit_data.get("token_accounting") or {}
+        fa_su = fact_audit_data.get("session_deepseek_usage") or {}
+        fa_active = int(fact_audit_data.get("active_cache_tokens_total", 0) or 0)
+        fa_new_calls = int(fa_ta.get("session_api_calls", fa_su.get("session_api_calls", 0)) or 0)
+        fa_hits = int(fa_ta.get("session_cache_hits", fa_su.get("session_cache_hits", 0)) or 0)
+        fa_new_tok = int(fa_ta.get("session_billed_tokens", fa_su.get("session_total_tokens", 0)) or 0)
+        fa_cached_orig = int(fa_ta.get("cached_original_tokens", max(0, fa_active - fa_new_tok)) or 0)
         md_lines.append(
             f"- **DeepSeek LLM 事实审计（版本化 `scripts/33_audit_fact_fidelity.py`）**："
-            f"`schema={fact_audit_data.get('schema_version')}`，激活缓存 token 合计 `{int(fact_audit_data.get('active_cache_tokens_total', 0) or 0):,}` "
-            f"（`rewritten_total == fully_clean + tone_only + fact_fail`，`severe_colloquial` 可与 `fact_fail/tone_only` 重叠但与 `fully_clean` 零交集）。"
+            f"`schema={fact_audit_data.get('schema_version')}`，`mode={fa_prov.get('auditor_mode', 'same_critic')}`，"
+            f"`model={fa_prov.get('model', 'deepseek-chat')}`，`independent_auditor={bool(fa_prov.get('independent_auditor', False))}`；"
+            f"激活缓存原计费合计 `{fa_active:,}` tokens（本次会话新增 `{fa_new_calls}` calls / `{fa_new_tok:,}` tokens + "
+            f"`{fa_hits}` 次缓存命中 / 历史原计费 `{fa_cached_orig:,}` tokens；"
+            f"`rewritten_total == fully_clean + tone_only + fact_fail`，`severe_colloquial` 可与 `fact_fail/tone_only` 重叠但与 `fully_clean` 零交集）。"
         )
     md_lines += [
         "",

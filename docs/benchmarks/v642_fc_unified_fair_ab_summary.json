@@ -1,7 +1,7 @@
 {
   "benchmark_id": "v642_fc_unified_fair_9paper_ab",
   "overall": {
-    "timestamp_utc": "2026-12-23T21:17:18.896523+00:00",
+    "timestamp_utc": "2026-12-24T05:41:35.354045+00:00",
     "benchmark_mode": "unified_fair_same_pipeline",
     "primary_candidate": "v64_ckpt50",
     "engine": "local",
@@ -14,18 +14,18 @@
     },
     "pipeline_gate_version": "v6.4.2-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc",
     "pipeline_code_sha256": "420c6eade4bd701e263dbd2eea17614658ee39b29f8f13bd9ba4d9ac8e2c0383",
-    "phase4_full_code_sha256": "ae62d3d8a9b2d0199648b99d8cb697170d6b24d6647552ba0f35c64fe6d25b48",
+    "phase4_full_code_sha256": "d90a732e99b0ead11af52b7def6b2d3a4aa8795625358f25276a55e4923a3396",
     "n_blind_papers": 9,
     "total_paras_all": 121,
-    "zhuque_cache_only": true,
-    "zhuque_stop_reason": "",
+    "zhuque_cache_only": false,
+    "zhuque_stop_reason": "quota_exceeded",
     "zhuque_usage": {
       "session_api_calls": 0,
       "session_cache_hits": 9,
       "session_billed_tokens": 0,
       "session_cached_original_tokens": 43691,
       "session_total_evaluated_tokens": 43691,
-      "max_tokens_budget": 185000
+      "max_tokens_budget": 180000
     },
     "zhuque_active_key_accounting": {
       "evaluated_ai_docs": 9,
@@ -918,24 +918,34 @@
           "raw_spurious_cjk_space_paras": 0
         },
         "fact_fidelity_audit": {
+          "auditor_mode": "independent_reasoner",
+          "auditor_model": "deepseek-reasoner",
+          "independent_auditor": true,
           "rewritten_total": 80,
-          "audited": 80,
-          "factual_ok_count": 80,
-          "factual_ok_rate": 1.0,
-          "fully_clean_count": 80,
-          "fully_clean_rate": 1.0,
-          "fact_fail_count": 0,
-          "tone_only_count": 0,
-          "severe_colloquial_count": 0,
-          "severe_colloquial_in_fact_fail": 0,
-          "severe_colloquial_in_tone_only": 0,
-          "active_cache_tokens": 57143,
+          "audited": 74,
+          "factual_ok_count": 41,
+          "factual_ok_rate": 0.5125,
+          "fully_clean_count": 39,
+          "fully_clean_rate": 0.4875,
+          "fact_fail_count": 39,
+          "tone_only_count": 2,
+          "severe_colloquial_count": 22,
+          "severe_colloquial_in_fact_fail": 20,
+          "severe_colloquial_in_tone_only": 2,
+          "active_cache_tokens": 93773,
+          "session_new_api_calls": 74,
+          "session_cache_hits": 0,
+          "session_new_billed_tokens": 93773,
           "arm_qa_sha256": "4730183c38a5779b125dd773020da732662f591fd12db93b9647311c75e57409",
           "gate_8_policy": "online_strict",
           "gate_8_min_factual_ok_rate": 0.97,
           "gate_8_min_fully_clean_rate": 0.95,
-          "gate_8_passed": true,
-          "gate_8_failure_reasons": []
+          "gate_8_passed": false,
+          "gate_8_failure_reasons": [
+            "incomplete_fact_audit:74/80",
+            "factual_ok_below_threshold:0.5125<0.97",
+            "fully_clean_below_threshold:0.4875<0.95"
+          ]
         },
         "nli_degradation_warning_vs_v5": {
           "candidate_nli_mean": 0.0044,
@@ -996,24 +1006,34 @@
           "raw_spurious_cjk_space_paras": 0
         },
         "fact_fidelity_audit": {
+          "auditor_mode": "independent_reasoner",
+          "auditor_model": "deepseek-reasoner",
+          "independent_auditor": true,
           "rewritten_total": 89,
-          "audited": 89,
-          "factual_ok_count": 89,
-          "factual_ok_rate": 1.0,
-          "fully_clean_count": 89,
-          "fully_clean_rate": 1.0,
-          "fact_fail_count": 0,
-          "tone_only_count": 0,
-          "severe_colloquial_count": 0,
-          "severe_colloquial_in_fact_fail": 0,
-          "severe_colloquial_in_tone_only": 0,
-          "active_cache_tokens": 63980,
+          "audited": 86,
+          "factual_ok_count": 52,
+          "factual_ok_rate": 0.5843,
+          "fully_clean_count": 48,
+          "fully_clean_rate": 0.5393,
+          "fact_fail_count": 37,
+          "tone_only_count": 4,
+          "severe_colloquial_count": 18,
+          "severe_colloquial_in_fact_fail": 14,
+          "severe_colloquial_in_tone_only": 4,
+          "active_cache_tokens": 108258,
+          "session_new_api_calls": 86,
+          "session_cache_hits": 0,
+          "session_new_billed_tokens": 108258,
           "arm_qa_sha256": "08cf4b95f507ae138ea0b2dce0001883c292fc5c41d36308fea4b7d15f7ab4fd",
           "gate_8_policy": "online_strict",
           "gate_8_min_factual_ok_rate": 0.97,
           "gate_8_min_fully_clean_rate": 0.95,
-          "gate_8_passed": true,
-          "gate_8_failure_reasons": []
+          "gate_8_passed": false,
+          "gate_8_failure_reasons": [
+            "incomplete_fact_audit:86/89",
+            "factual_ok_below_threshold:0.5843<0.97",
+            "fully_clean_below_threshold:0.5393<0.95"
+          ]
         },
         "nli_degradation_warning_vs_v5": {
           "candidate_nli_mean": 0.0058,
@@ -1048,14 +1068,19 @@
       "gate_5b_zero_hallucinated_en_and_cjk_space": true,
       "gate_6_zero_leakage_overlaps_0": true,
       "gate_7_phase4_regression_privacy_verified": true,
-      "gate_8_fact_fidelity_verified": true,
+      "gate_8_fact_fidelity_verified": false,
       "all_passed": false,
       "failed_gates": [
         "gate_1_zhuque_mean_lt_v5_and_lt_4_33",
-        "gate_2_zero_pct_papers_ge_8_of_9"
+        "gate_2_zero_pct_papers_ge_8_of_9",
+        "gate_8_fact_fidelity_verified"
       ],
       "gate_7_failure_reasons": [],
-      "gate_8_failure_reasons": [],
+      "gate_8_failure_reasons": [
+        "incomplete_fact_audit:86/89",
+        "factual_ok_below_threshold:0.5843<0.97",
+        "fully_clean_below_threshold:0.5393<0.95"
+      ],
       "verdict": "HOLD_DEFAULT_V5"
     },
     "per_arm_promotion_gates": {
@@ -1073,14 +1098,19 @@
         "gate_5b_zero_hallucinated_en_and_cjk_space": true,
         "gate_6_zero_leakage_overlaps_0": true,
         "gate_7_phase4_regression_privacy_verified": true,
-        "gate_8_fact_fidelity_verified": true,
+        "gate_8_fact_fidelity_verified": false,
         "all_passed": false,
         "failed_gates": [
           "gate_1_zhuque_mean_lt_v5_and_lt_4_33",
-          "gate_2_zero_pct_papers_ge_8_of_9"
+          "gate_2_zero_pct_papers_ge_8_of_9",
+          "gate_8_fact_fidelity_verified"
         ],
         "gate_7_failure_reasons": [],
-        "gate_8_failure_reasons": [],
+        "gate_8_failure_reasons": [
+          "incomplete_fact_audit:86/89",
+          "factual_ok_below_threshold:0.5843<0.97",
+          "fully_clean_below_threshold:0.5393<0.95"
+        ],
         "verdict": "HOLD_DEFAULT_V5"
       }
     },
@@ -1089,42 +1119,46 @@
     "any_arm_promote_eligible": false,
     "gate_7_verified": true,
     "gate_7_failure_reasons": [],
-    "gate_8_verified": true,
-    "gate_8_failure_reasons": [],
+    "gate_8_verified": false,
+    "gate_8_failure_reasons": [
+      "incomplete_fact_audit:86/89",
+      "factual_ok_below_threshold:0.5843<0.97",
+      "fully_clean_below_threshold:0.5393<0.95"
+    ],
     "phase4_verification": {
-      "timestamp_utc": "2026-12-23T21:16:44.498640+00:00",
+      "timestamp_utc": "2026-12-24T05:40:56.660921+00:00",
       "cand_tag": "v64_ckpt50",
       "command": "scripts\\32_run_phase4_verify.py --cand-tag v64_ckpt50 --arm-dir reports\\v642_fc\\blind_ab_unified_local_deep\\arm_v64_ckpt50 --out reports\\v642_fc\\phase4_verification_v64_ckpt50_fc.json",
-      "git_head": "26e3f36",
-      "git_head_full": "26e3f363aac995dbc91c5e56c670640a531ac168",
+      "git_head": "36922aa",
+      "git_head_full": "36922aa51f760e3c366d545fe8c3cc11810259ec",
       "git_dirty": true,
-      "git_dirty_files_count": 39,
-      "code_sha256": "ae62d3d8a9b2d0199648b99d8cb697170d6b24d6647552ba0f35c64fe6d25b48",
+      "git_dirty_files_count": 4,
+      "code_sha256": "d90a732e99b0ead11af52b7def6b2d3a4aa8795625358f25276a55e4923a3396",
       "pipeline_code_sha256": "420c6eade4bd701e263dbd2eea17614658ee39b29f8f13bd9ba4d9ac8e2c0383",
       "pipeline_gate_version": "v6.4.2-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc",
       "core_files_sha256": {
         "scripts/release_deaigc.py": "cebc7765ac26d944d40fa9f745aba6e2decbe2cdaa3c5987b4ce3d69c90171b8",
-        "scripts/30_eval_v6_blind_benchmark.py": "b281eca9c47aa5155f9fbeb6e3850f5ff5d7ad88b2c877bf585ee6d63282faa9",
+        "scripts/30_eval_v6_blind_benchmark.py": "a2ee3d4c5748ada31c967f0b3990cb02954a52aaec4442a03469a54b5c106a3f",
         "scripts/32_run_phase4_verify.py": "307ed81c810531466d07e8420cb0d6c4da9529a0f2379a0984a8bce1836f6eff",
-        "scripts/33_audit_fact_fidelity.py": "61c6ec2376d64ca6a27144cbb2d8f9e9750dab52bea321054f4d6deff105f3d3",
+        "scripts/33_audit_fact_fidelity.py": "5f8344461fbdf547e3183d4bf34e9c0694bcae8c23d747ed4a6f52dab9f519a0",
         "src/auto_deaigc_engine.py": "ce8e64cd0f7cafc58aae97792b81c21ce2b25949122cdc1c3a6972d9b1e4c3d1",
         "src/placeholder_guard.py": "0c6c7ab77a70566b4caa77d27725e7a8c373bb172805816475fa20ff4196d4ba",
         "src/fact_guard.py": "d3e4b9a26d0cb568c0b4d70a1d01db14ee251f47c9a135a73825891c53986461",
         "src/local_llm_backend.py": "8d9fc4352befec2f719d596e17e3a77a8baf1ddfbc51342cef6868dbff38513a",
         "src/metrics.py": "a43afa1a1fcbcbd66668cfa61ab8f8927551c72ff825d92568dde0ad582538d8",
         "src/zhuque_client.py": "4f0869366dc742ec68da30d1af8d674d7947bc09bde7066a7096acbee20e2a64",
-        "tests/test_pipeline.py": "8f94b348fd80deb25ab03cf17b942d2f69aa9b1db7df7c884e97317f3b7034e6"
+        "tests/test_pipeline.py": "e062da61dbda6a27e687f4b9985e8a5f5a4e20ebec8b7b0188d42cbf8474c53b"
       },
       "full_pytest_passed": true,
       "pytest_returncode": 0,
-      "pytest_passed_count": 43,
+      "pytest_passed_count": 44,
       "pytest_failed_count": 0,
-      "pytest_elapsed_sec": 30.05,
+      "pytest_elapsed_sec": 29.9,
       "pytest_tail": [
-        "...........................................                              [100%]",
-        "43 passed in 28.92s"
+        "............................................                             [100%]",
+        "44 passed in 28.72s"
       ],
-      "privacy_gate_source_files_scanned": 95,
+      "privacy_gate_source_files_scanned": 96,
       "privacy_gate_violations": 0,
       "privacy_gate_findings": [],
       "arm_dir": "reports/v642_fc/blind_ab_unified_local_deep/arm_v64_ckpt50",
@@ -1159,30 +1193,41 @@
     },
     "fact_audit_provenance": {
       "schema_version": "fact_audit_v1",
-      "timestamp_utc": "2026-12-23T21:16:44.383957+00:00",
-      "active_cache_tokens_total": 121123,
+      "timestamp_utc": "2026-12-24T05:40:56.554105+00:00",
+      "active_cache_tokens_total": 202031,
       "session_deepseek_usage": {
-        "model": "deepseek-chat",
-        "session_api_calls": 33,
-        "session_cache_hits": 136,
-        "session_prompt_tokens": 20625,
-        "session_completion_tokens": 1386,
-        "session_total_tokens": 22011,
-        "max_tokens_budget": 400000
+        "model": "deepseek-reasoner",
+        "session_api_calls": 169,
+        "session_cache_hits": 0,
+        "session_prompt_tokens": 107813,
+        "session_completion_tokens": 118797,
+        "session_total_tokens": 226610,
+        "max_tokens_budget": 600000
       },
       "provenance": {
         "script": "scripts/33_audit_fact_fidelity.py",
-        "script_sha256": "61c6ec2376d64ca6a27144cbb2d8f9e9750dab52bea321054f4d6deff105f3d3",
+        "script_sha256": "5f8344461fbdf547e3183d4bf34e9c0694bcae8c23d747ed4a6f52dab9f519a0",
         "fact_guard_sha256": "d3e4b9a26d0cb568c0b4d70a1d01db14ee251f47c9a135a73825891c53986461",
-        "model": "deepseek-chat",
+        "auditor_mode": "independent_reasoner",
+        "independent_auditor": true,
+        "independence_checks": {
+          "model_differs_from_filter": true,
+          "prompt_differs_from_filter": true,
+          "cache_isolated_from_filter": true
+        },
+        "filter_model": "deepseek-chat",
+        "filter_standard_prompt_sha256": "653d5e45a665fa8565e39dd7489cc83739837296c600b0040aa5384d8fad8e28",
+        "filter_strict_prompt_sha256": "6f7d51d6405190f73005fbd89c2f251d9c9b2b74a3f0d919b108fea1d7a50c5c",
+        "model": "deepseek-reasoner",
         "endpoint": "https://api.deepseek.com/chat/completions",
         "temperature": 0.0,
         "top_p": 1.0,
-        "max_tokens_standard": 180,
-        "max_tokens_strict_high_risk": 260,
+        "max_tokens_standard": 2048,
+        "max_tokens_strict_high_risk": 2048,
+        "auditor_prompt_sha256": "7dea190603b288dab5af81909b2a08f7f46cd57df199ea3858f51af3654857f6",
         "standard_prompt_sha256": "653d5e45a665fa8565e39dd7489cc83739837296c600b0040aa5384d8fad8e28",
         "strict_high_risk_prompt_sha256": "6f7d51d6405190f73005fbd89c2f251d9c9b2b74a3f0d919b108fea1d7a50c5c",
-        "cache_path": "reports/deepseek_cache.jsonl"
+        "cache_path": "reports/deepseek_independent_audit_cache.jsonl"
       },
       "set_definitions": {
         "disjoint_partition": "rewritten_total == fully_clean_count + tone_only_count + fact_fail_count",

@@ -67,34 +67,29 @@ from src.placeholder_guard import (
     restore_placeholders,
 )
 
-PIPELINE_GATE_VERSION = "v6.4.2-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc"
-DEFAULT_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v6/best"
-LEGACY_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v5_clean/best"
-DEFAULT_LORA_REL = "checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora"
-LEGACY_LORA_REL = "checkpoints/dpo_qwen3_4b_v5_clean/final_lora"
+PIPELINE_GATE_VERSION = "v6.4.3-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-strictfg"
+# Fail-closed governance (HOLD_DEFAULT_V5): production defaults stay on V5 Clean until a single-run artifact passes ALL Gate 1-8.
+DEFAULT_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v5_clean/best"
+EXPERIMENTAL_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v6/best"
+DEFAULT_LORA_REL = "checkpoints/dpo_qwen3_4b_v5_clean/final_lora"
+EXPERIMENTAL_LORA_REL = "checkpoints/dpo_qwen3_4b_v64_ckpt50/final_lora"
 
 
 def resolve_default_proxy_rel(requested: str = "", project_root: Path = PROJECT_ROOT) -> str:
-    """Resolve proxy checkpoint relative path: explicit arg -> V6 Proxy default -> legacy V5 Proxy fallback."""
+    """Resolve proxy checkpoint relative path: explicit arg -> production default V5 Clean."""
     req = (requested or "").strip()
     if req:
         return req
-    if (project_root / DEFAULT_PROXY_REL / "model.safetensors").exists() or (project_root / DEFAULT_PROXY_REL / "pytorch_model.bin").exists():
-        return DEFAULT_PROXY_REL
-    if (project_root / LEGACY_PROXY_REL / "model.safetensors").exists() or (project_root / LEGACY_PROXY_REL / "pytorch_model.bin").exists():
-        return LEGACY_PROXY_REL
+    _ = project_root
     return DEFAULT_PROXY_REL
 
 
 def resolve_default_lora_rel(requested: str = "", project_root: Path = PROJECT_ROOT) -> str:
-    """Resolve local LoRA checkpoint relative path: explicit arg -> V6.4-ckpt50 default -> legacy V5 fallback."""
+    """Resolve local LoRA checkpoint relative path: explicit arg -> production default V5 Clean."""
     req = (requested or "").strip()
     if req:
         return req
-    if (project_root / DEFAULT_LORA_REL / "adapter_model.safetensors").exists() or (project_root / DEFAULT_LORA_REL / "adapter_model.bin").exists():
-        return DEFAULT_LORA_REL
-    if (project_root / LEGACY_LORA_REL / "adapter_model.safetensors").exists() or (project_root / LEGACY_LORA_REL / "adapter_model.bin").exists():
-        return LEGACY_LORA_REL
+    _ = project_root
     return DEFAULT_LORA_REL
 _PIPELINE_FINGERPRINT_FILES = (
     "scripts/release_deaigc.py",
@@ -2114,14 +2109,14 @@ def infer_model_version(gguf_p: Path | None, lora_arg: str | None, eng: str) -> 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sinphony Paper v1.6 (V6.4-ckpt50 + GGUF + Zhuque Closed-Loop Refinement) .docx/.pdf De-AIGC CLI")
+    parser = argparse.ArgumentParser(description="Sinphony Paper v1.6.1 (V5 Clean Default + v6.4.3 Hardening + GGUF + Zhuque Closed-Loop) .docx/.pdf De-AIGC CLI")
     parser.add_argument("--input", type=str, required=True, help="Input .docx or .pdf file path")
     parser.add_argument("--output", type=str, required=True, help="Output rewritten .docx file path")
     parser.add_argument("--report-prefix", type=str, default="", help="Output prefix for QA & HTML diff reports")
     parser.add_argument("--mode", choices=["conservative", "balanced", "deep"], default="deep")
     parser.add_argument("--engine", choices=["cascade", "local", "api"], default="cascade")
-    parser.add_argument("--proxy-dir", type=str, default="", help=f"Proxy detector dir (default: {DEFAULT_PROXY_REL}, fallback: {LEGACY_PROXY_REL})")
-    parser.add_argument("--local-lora", type=str, default="", help=f"Local LoRA dir (default: {DEFAULT_LORA_REL}, fallback: {LEGACY_LORA_REL})")
+    parser.add_argument("--proxy-dir", type=str, default="", help=f"Proxy detector dir (default: {DEFAULT_PROXY_REL}; experimental V6: {EXPERIMENTAL_PROXY_REL})")
+    parser.add_argument("--local-lora", type=str, default="", help=f"Local LoRA dir (default: {DEFAULT_LORA_REL}; experimental V6.4-ckpt50: {EXPERIMENTAL_LORA_REL})")
     parser.add_argument(
         "--local-backend",
         choices=["auto", "llama_cpp", "transformers"],
@@ -2155,6 +2150,12 @@ def main() -> None:
         "--no-fact-check",
         action="store_true",
         help="Disable Read-Only DeepSeek Fact Critic (deterministic polarity/acronym/typography guards remain active)",
+    )
+    parser.add_argument(
+        "--fact-critic-model",
+        choices=["deepseek-chat", "deepseek-reasoner"],
+        default="deepseek-chat",
+        help="Model used for Read-Only Fact Critic (default: deepseek-chat; deepseek-reasoner for maximum precision)",
     )
     args = parser.parse_args()
 
@@ -2230,9 +2231,9 @@ def main() -> None:
 
     model_version = infer_model_version(eff_gguf_path, args.local_lora, args.engine)
     release_version_tag = (
-        "v1.6-V6.4-CKPT50-zhuque-closed-loop"
-        if model_version == "v6.4-ckpt50"
-        else f"v1.6-{model_version.upper()}-zhuque-closed-loop"
+        "v1.6.1-V5-zhuque-closed-loop"
+        if model_version == "v5"
+        else f"v1.6.1-{model_version.upper()}-zhuque-closed-loop"
     )
     pipeline_code_sha256 = compute_pipeline_code_sha256()
     input_sha256 = hashlib.sha256(in_path.read_bytes()).hexdigest() if in_path.is_file() else ""
@@ -2340,8 +2341,17 @@ def main() -> None:
     )
     ds_client: DeepSeekClient | None = (
         DeepSeekClient(model="deepseek-chat", max_tokens_budget=args.budget_tokens)
-        if (args.engine in ("cascade", "api") or use_llm_fact_critic)
+        if (args.engine in ("cascade", "api") or (use_llm_fact_critic and args.fact_critic_model == "deepseek-chat"))
         else None
+    )
+    fact_critic_client: DeepSeekClient | None = (
+        ds_client
+        if (use_llm_fact_critic and args.fact_critic_model == "deepseek-chat" and ds_client is not None)
+        else (
+            DeepSeekClient(model=args.fact_critic_model, max_tokens_budget=args.budget_tokens)
+            if use_llm_fact_critic
+            else None
+        )
     )
 
     # Phase 2: Multi-Seed DeepSeek Block-Aware Structural Pass + Pre-Wash Anti-Verbatim Gate (0% GPU)
@@ -2404,7 +2414,7 @@ def main() -> None:
         stage_cache_path.write_text(json.dumps(stage_cache, ensure_ascii=False), encoding="utf-8")
 
     # Phase 4: Joint Single-Para + 2-Para Window Verification, Non-Rebound Fact Audit & Selection (~2.7 GB VRAM)
-    fact_client = ds_client if use_llm_fact_critic else None
+    fact_client = fact_critic_client if use_llm_fact_critic else None
     print(
         "[Phase 4/4] Joint verification (Batched V5 Single+Window + 100% Rigid + Adaptive Short-Gate + Clean CJK + "
         f"v1.5 HighRiskDataGuard[llm={use_llm_fact_critic}])...",

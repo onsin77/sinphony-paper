@@ -294,32 +294,31 @@ class FactAuditResult:
 
 
 FACT_CRITIC_SYSTEM_PROMPT = (
-    "你是一名严格的中文学术论文事实核查员。请对比【原文】与【改写候选】，只做只读核验，绝不改写文本。\n"
+    "你是一名极其严格的中文学术期刊审稿事实核查员。请对比【原文】与【改写候选】，只做只读核验，绝不改写文本。\n"
     "请严格按以下 4 项输出纯 JSON（不要输出任何 Markdown 或多余文字）：\n"
-    "1. number_binding_ok (bool)：所有数字、百分比、统计值(F/p值)、年份、样本量是否仍然绑定到与原文完全一致的实验组/条件/对象？"
-    "仅在出现真实配对错位、数值篡改或对象张冠李戴时判 false；正常的语序调整或同义改写判 true。\n"
-    "2. polarity_logic_ok (bool)：否定词、限定范围（如“并不完全”“不显著”“尚不足以”“有限”）、因果与对比方向是否保持原意？"
-    "仅在意思反转、把部分否定改成绝对否定、或删掉核心研究结论/限定条件时判 false。\n"
-    "3. term_accuracy_ok (bool)：专业术语、人名、英文缩写、公式符号是否准确无拼写错误（如把 BSI 写成 BISI、残留乱码/错括号）？"
-    "正常把英文术语补写常见中文译名或保留标准缩写判 true。\n"
-    "4. severe_colloquial_or_broken (bool)：是否出现明显破坏学术严谨度的口语化/聊天体（如“重新看了一下”“我的论断是”“咱们”“说白了”）"
-    "或严重语病/缺主语残句？轻微平实直白的学者表达判 false。\n"
-    "5. issue (string)：若前 3 项全 true 且第 4 项为 false，写 \"OK\"；否则用不超过 30 字精准指出具体错误点。\n"
+    "1. number_binding_ok (bool)：所有数字、百分比、统计值(F/p值)、年份/年代、样本量、图表/公式编号（如公式(4)、图2）及文献引用是否仍绑定到与原文完全一致的实验组/条件/对象？"
+    "出现配对错位、遗漏公式/引文编号、年代时序错乱或对象张冠李戴必须判 false；正常语序调整或同义改写判 true。\n"
+    "2. polarity_logic_ok (bool)：否定词、程度与范围限定（如“缓解/改善”不得夸大为“解决”，“可能/有望/可应用于”不得夸大为“必然/有广泛应用”，“较早”不得改为“最早”，“相对有限”不得改为“很小”，“并不完全/不显著/无显著差异”不得反转）"
+    "以及因果、主客体与对比方向是否忠于原意？出现程度拔高、范围偷换、主客颠倒或凭空臆造结论必须判 false。\n"
+    "3. term_accuracy_ok (bool)：专业术语、概念类别、人名、英文缩写、公式符号是否精准无误？"
+    "严禁偷换相近但不同的概念（如“归一化”改为“标准化”、“递延所得税负债”缩为“递延所得税”、“学科”改为“技术”、“现场调研”改为“统计分析”）或混淆指标与操作（如把评估指标误写成处理步骤）；"
+    "正常补写常见中文译名或保留标准缩写判 true。\n"
+    "4. severe_colloquial_or_broken (bool)：是否出现破坏学术严谨度的口语化/聊天体、别字/错字（如“再利用”误作“在利用”）、"
+    "搭配不当（如“用户的电影”“达到最大的后”“无限制的增加”）、缺主语/缺谓语残句或畸形标点（如“，，”）？轻微平实直白的学者表达判 false。\n"
+    "5. issue (string)：若前 3 项全 true 且第 4 项为 false，写 \"OK\"；否则用不超过 35 字精准指出具体错误点。\n"
     '输出格式：{"number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"issue":"OK"}'
 )
 
 STRICT_HIGH_RISK_FACT_PROMPT = (
-    "你是一名极其严谨的中文学术论文高风险段落事实与数据核查员。下面给出【原文】与【改写候选】。\n"
-    "该段落属于高风险或大幅重构段，请你逐项对照核验，只做只读裁判，绝不改写文本，严格输出纯 JSON（不要输出任何 Markdown 或多余文字）：\n"
-    "1. number_binding_ok (bool)：逐一核对原文每一个数字、年份、月份、百分比、金额/量级单位（万/亿/元/亩等）、样本量、模型版本号（如 GPT-3/o1/R1）、"
-    "统计值（F/p/r/t）与参考文献编号（如 [1][8]），确认其数值与绑定的主体/指标/实验组在改写稿中完全对得上、无增删篡改、无张冠李戴；"
-    "正常的语序调整或同义替换判 true，仅在出现真实数据错位、量级错误、遗漏或臆造数据时判 false。\n"
-    "2. polarity_logic_ok (bool)：核对核心论断、因果方向、对比关系、否定与限定范围（如“并不完全”“并非”“不显著”“仅”“至少”“反例条件”“未用”）是否与原文一致，"
-    "确认未发生意思反转、偷换概念或删去核心前提。\n"
-    "3. term_accuracy_ok (bool)：核对专业术语、人名、地名、机构名、英文缩写、公式符号是否准确无拼写错误或乱码。\n"
-    "4. severe_colloquial_or_broken (bool)：是否出现明显破坏学术严谨度的口语化/聊天体、缺主语残句或严重语病？轻微平实学者表达判 false。\n"
-    "5. distortion_detected (bool)：综合以上各项，只要存在任何数据与原稿对不上、事实失真或核心论点跑偏即判 true；数据全部对得上且忠实原意判 false。\n"
-    "6. issue (string)：若前 3 项全 true 且第 4、5 项均为 false，写 \"OK\"；否则用不超过 35 字精准指出具体哪个数、哪个主体或哪个逻辑对不上。\n"
+    "你是一名极其严谨的中文学术论文高风险段落审稿级事实与数据核查员。下面给出【原文】与【改写候选】。\n"
+    "该段落属于高风险或大幅重构段，请你逐句逐项对照核验，只做只读裁判，绝不改写文本，严格输出纯 JSON（不要输出任何 Markdown 或多余文字）：\n"
+    "1. number_binding_ok (bool)：逐一核对原文每一个数字、年份/年代、月份、百分比、金额/量级单位（万/亿/元/亩等）、样本量、模型版本号（如 GPT-3/o1/R1）、"
+    "统计值（F/p/r/t）、公式/图表编号（如公式(4)/图2）与参考文献编号（如 [1][8]），确认其数值与绑定的主体/指标/实验组完全一致、无遗漏、无增删篡改、无张冠李戴。\n"
+    "2. polarity_logic_ok (bool)：核对核心论断、因果方向、主客体归属、对比关系、否定词及程度/范围限定（严禁将“缓解”夸大为“解决”、“可能/可应用于”夸大为“必然/有广泛应用”、“较早”改为“最早”、“并不完全/不显著”反转，严禁凭空添加原文未声明的结论或删除关键前提）。\n"
+    "3. term_accuracy_ok (bool)：核对专业术语、概念类别、人名、地名、机构名、英文缩写、公式符号是否准确无拼写错误或概念偷换（如“归一化≠标准化”“递延所得税负债≠递延所得税”“学科≠技术”）。\n"
+    "4. severe_colloquial_or_broken (bool)：是否出现破坏学术严谨度的口语化/聊天体、错别字（如“在利用”）、缺主语/缺谓语残句、搭配失当或畸形标点？轻微平实学者表达判 false。\n"
+    "5. distortion_detected (bool)：综合以上各项，只要存在任何数据错配、程度夸大、概念偷换、逻辑失真或核心论点跑偏即判 true；全部忠实原意判 false。\n"
+    "6. issue (string)：若前 3 项全 true 且第 4、5 项均为 false，写 \"OK\"；否则用不超过 35 字精准指出具体哪个数、哪个术语或哪个逻辑对不上。\n"
     '输出格式：{"number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"distortion_detected":false,"issue":"OK"}'
 )
 
@@ -401,6 +400,9 @@ def audit_candidate_fidelity(
 
     sys_prompt = STRICT_HIGH_RISK_FACT_PROMPT if strict_high_risk else FACT_CRITIC_SYSTEM_PROMPT
     user_msg = f"【原文】\n{source}\n\n【改写候选】\n{candidate}"
+    is_reasoner = "reasoner" in str(getattr(ds_client, "model", "") or "").lower()
+    req_max_tok = 4096 if is_reasoner else (260 if strict_high_risk else 180)
+    retry_max_tok = 4096 if is_reasoner else 300
     try:
         raw = ds_client.chat(
             messages=[
@@ -409,7 +411,7 @@ def audit_candidate_fidelity(
             ],
             temperature=0.0,
             top_p=1.0,
-            max_tokens=260 if strict_high_risk else 180,
+            max_tokens=req_max_tok,
         )
         parsed = _parse_fact_json(raw, strict_high_risk=strict_high_risk)
         if not parsed:
@@ -421,7 +423,7 @@ def audit_candidate_fidelity(
                 ],
                 temperature=0.0,
                 top_p=1.0,
-                max_tokens=300,
+                max_tokens=retry_max_tok,
             )
             parsed = _parse_fact_json(raw_retry, strict_high_risk=strict_high_risk)
         if not parsed:

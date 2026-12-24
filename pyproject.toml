@@ -1,7 +1,7 @@
 [project]
 name = "sinphony-paper"
-version = "1.6.0"
-description = "Sinphony Paper — Traceable Chinese academic paper de-AIGC & fact-audit workbench with DeepSeek multi-seed restructuring, local Qwen3-4B V6.4-ckpt50 (GGUF llama.cpp / Transformers) de-fingerprinting, V6 cross-discipline proxy, and Tencent Zhuque closed-loop refinement."
+version = "1.6.1"
+description = "Sinphony Paper — Traceable Chinese academic paper de-AIGC & fact-audit workbench with DeepSeek multi-seed restructuring, local Qwen3-4B V5 Clean default (GGUF llama.cpp / Transformers, plus opt-in V6.4-ckpt50 experimental weights), v6.4.3 tiered NLI & equation-ref locks, and Tencent Zhuque closed-loop refinement."
 requires-python = ">=3.11,<3.14"
 readme = "README.md"
 license = { text = "MIT" }
