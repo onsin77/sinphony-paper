@@ -443,22 +443,27 @@ class LocalV5Generator:
         jobs: list[tuple[int, int, str, int, float, float, float]] = []
         output_slots: list[list[str]] = [[] for _ in requests]
         remaining_seq: dict[int, int] = {}
+        tok_count_cache: dict[str, int] = {}
 
         for r_idx, req in enumerate(requests):
             masked_src = str(req["masked_src"])
             msgs = build_messages(masked_src, target_para=None, context="", use_placeholders=True)
             prompt_str = format_qwen3_chatml_prompt(msgs)
-            # P1-8 / R-13: Fail-closed prompt token count check via /tokenize (NEVER silently pass unverified prompts!)
+            # P1-8 / R-13: Fail-closed prompt token count check via /tokenize (cached per unique prompt within batch)
             try:
-                tok_res = self._llama_post_json(
-                    "/tokenize",
-                    {"content": prompt_str, "add_special": False, "parse_special": True},
-                    timeout=15,
-                )
-                toks = tok_res.get("tokens")
-                if not isinstance(toks, list):
-                    raise ValueError(f"/tokenize returned invalid payload: {type(toks).__name__}")
-                n_toks = len(toks)
+                if prompt_str in tok_count_cache:
+                    n_toks = tok_count_cache[prompt_str]
+                else:
+                    tok_res = self._llama_post_json(
+                        "/tokenize",
+                        {"content": prompt_str, "add_special": False, "parse_special": True},
+                        timeout=15,
+                    )
+                    toks = tok_res.get("tokens")
+                    if not isinstance(toks, list):
+                        raise ValueError(f"/tokenize returned invalid payload: {type(toks).__name__}")
+                    n_toks = len(toks)
+                    tok_count_cache[prompt_str] = n_toks
                 if n_toks > self.max_prompt_tokens:
                     self.skipped_overlong_count += 1
                     print(

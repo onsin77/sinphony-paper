@@ -4285,7 +4285,7 @@ def test_v641_tiered_nli_cap_and_penalty():
     rel_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rel_mod)
 
-    assert "v6.5.0" in rel_mod.PIPELINE_GATE_VERSION and "nlitier" in rel_mod.PIPELINE_GATE_VERSION and "stutter" in rel_mod.PIPELINE_GATE_VERSION and "cotfg" in rel_mod.PIPELINE_GATE_VERSION
+    assert "v6.6.0" in rel_mod.PIPELINE_GATE_VERSION and "nlitier" in rel_mod.PIPELINE_GATE_VERSION and "stutter" in rel_mod.PIPELINE_GATE_VERSION and "cotfg" in rel_mod.PIPELINE_GATE_VERSION and "bilingualexp" in rel_mod.PIPELINE_GATE_VERSION
     # Low-risk (<0.35): strict 0.06 ceiling (blocks 0.15-0.25 outliers like psychology p#7)
     assert rel_mod.effective_nli_contra_max(0.10, 0.25, use_llm_fact_critic=False) == 0.06
     assert rel_mod.effective_nli_contra_max(0.34, 0.25, use_llm_fact_critic=True) == 0.06
@@ -4695,6 +4695,36 @@ def test_github_issues_1_and_2_fixes(tmp_path: Path, monkeypatch) -> None:
     assert "权重就绪" in st_ready and pct_ready == 49
     st_p3, pct_p3 = SinphonyApp._infer_progress("  [Phase 3/4] Local V5 processed 3/12 paras", st_ready, pct_ready)
     assert "3/12" in st_p3 and pct_p3 > pct_ready
+
+    # 4. v6.6.0 generic first-mention bilingual acronym-expansion guard + prompt /tokenize caching
+    from src.fact_guard import check_acronym_integrity
+
+    ok_exp, r_exp = check_acronym_integrity(
+        "本研究引入主题模型（Latent Dirichlet Allocation，LDA）提取文本语义主题。",
+        "本研究采用LDA主题模型提取文本语义主题。",
+    )
+    assert not ok_exp and "acronym_expansion_dropped:LDA" in r_exp
+    ok_exp2, _ = check_acronym_integrity(
+        "本研究引入主题模型（Latent Dirichlet Allocation，LDA）提取文本语义主题。",
+        "本研究采用Latent Dirichlet Allocation（LDA）提取文本语义主题。",
+    )
+    assert ok_exp2
+
+    tok_calls = 0
+
+    def _counting_tok(path, payload, timeout=15):
+        nonlocal tok_calls
+        tok_calls += 1
+        return {"tokens": [1, 2, 3]}
+
+    gen._llama_post_json = _counting_tok  # type: ignore[method-assign]
+    gen.generate_raw_batch(
+        [
+            {"masked_src": "SAME_PROMPT", "n_seq": 1, "temp": 0.62},
+            {"masked_src": "SAME_PROMPT", "n_seq": 1, "temp": 0.78},
+        ]
+    )
+    assert tok_calls == 1, f"Expected cached /tokenize call count 1, got {tok_calls}"
 
 
 

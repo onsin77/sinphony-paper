@@ -44,6 +44,10 @@ _NEG_TOKENS = ("不", "无", "没", "非", "未", "尚", "难", "不足", "有�
 
 _ACRO_RE = re.compile(r"(?<![A-Za-z])[A-Z][A-Z0-9]{2,9}(?![A-Za-z])")
 _DECLARED_ACRO_RE = re.compile(r"[\(（][^()（）]{3,60}[,，\s]([A-Z][A-Z0-9]{1,9})[\)）]")
+_BILINGUAL_EXP_RE = re.compile(
+    r"[\(（]\s*([A-Za-z][A-Za-z\-]+(?:\s+[A-Za-z][A-Za-z\-]+){1,5})\s*[,，;；]\s*(?:简称|缩写|即)?\s*([A-Z][A-Z0-9]{1,9})\s*[\)）]"
+    r"|([A-Za-z][A-Za-z\-]+(?:\s+[A-Za-z][A-Za-z\-]+){1,5})\s*[\(（]\s*([A-Z][A-Z0-9]{1,9})\s*[\)）]"
+)
 
 _HEAVY_COLLOQ_PHRASES = (
     "重新看了一下",
@@ -156,6 +160,17 @@ def check_acronym_integrity(source: str, candidate: str) -> tuple[bool, list[str
             if tok != ref and _levenshtein(tok, ref) == 1:
                 reasons.append(f"acronym_typo:{tok}~{ref}")
                 break
+
+    # 3. Preserve first-mention English multi-word full-name expansions paired with acronyms (e.g., "(Latent Dirichlet Allocation, LDA)")
+    cand_lower = (candidate or "").lower()
+    for m in _BILINGUAL_EXP_RE.finditer(source or ""):
+        full_name = (m.group(1) or m.group(3) or "").strip()
+        acro = (m.group(2) or m.group(4) or "").strip()
+        if not full_name or not acro:
+            continue
+        words = [w.lower() for w in re.findall(r"[A-Za-z]{3,}", full_name)]
+        if len(words) >= 2 and not all(w in cand_lower for w in words):
+            reasons.append(f"acronym_expansion_dropped:{acro}")
 
     return len(reasons) == 0, reasons
 
@@ -298,7 +313,7 @@ FACT_CRITIC_SYSTEM_PROMPT = (
     "请严格按以下字段顺序输出单行纯 JSON（不要 Markdown 代码块或多余文字）：\n"
     "1. diffs (string)：先用不超过90字逐句核查五类常见改写隐患：①数字/年份/统计量/公式与图表编号/引文是否遗漏或错绑对象；"
     "②程度、情态与结论强度是否被拔高或明显弱化（如把“缓解/改善”改为“解决”、把“可能/可应用于/旨在”改为“必然/已广泛应用于”、删去“往往/主要/核心”等限定、或把关键动因弱化为一般因素）；"
-    "③专业术语、概念类别、括注双对象范围（如“甲(乙)”被缩为“甲”）或主客体/因果/对比关系是否被偷换、截断或擅添原文未提及的限定条件；"
+    "③专业术语、数学符号指代绑定、概念类别、英文首次全称与缩写及括注双对象范围（如“甲(乙)”被缩为“甲”）或主客体/因果/对比关系是否被偷换、截断或擅添原文未提及的限定条件；"
     "④是否出现错别字、叠词重复（如“方法方法”“模型中模型”）、口语化、缺主语/缺谓语残句或明显句式杂糅/搭配不当。"
     "若正常学术同义改写且完全忠实通顺，写“无实质偏差”。\n"
     "2. number_binding_ok (bool)：所有数字、年份、公式/图表编号、统计值与引文及其绑定对象均准确一致无遗漏。\n"

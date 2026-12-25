@@ -1791,10 +1791,13 @@ def run_unified_fair_benchmark(
     include_v64 = bool(getattr(args, "include_v64", False))
     include_v64_ckpt50 = bool(getattr(args, "include_v64_ckpt50", False))
     include_v65 = bool(getattr(args, "include_v65", False))
+    include_v66 = bool(getattr(args, "include_v66", False))
 
     explicit_primary = str(getattr(args, "primary_candidate", "") or "").strip()
     if explicit_primary:
         primary_tag = explicit_primary
+    elif include_v66:
+        primary_tag = "v66"
     elif include_v65:
         primary_tag = "v65"
     elif include_v64_ckpt50 and not include_v64:
@@ -1813,11 +1816,14 @@ def run_unified_fair_benchmark(
         "v64": "V6.4",
         "v64_ckpt50": "V6.4-ckpt50",
         "v65": "V6.5",
+        "v66": "V6.6",
     }
     primary_label = label_map.get(primary_tag, primary_tag.upper())
     out_rep_override = str(getattr(args, "out_rep_dir", "") or "").strip()
     if out_rep_override:
         rep_dir = PROJECT_ROOT / out_rep_override
+    elif include_v66:
+        rep_dir = PROJECT_ROOT / args.v66_rep_dir
     elif include_v65:
         rep_dir = PROJECT_ROOT / args.v65_rep_dir
     elif include_v64 or include_v64_ckpt50:
@@ -1828,14 +1834,22 @@ def run_unified_fair_benchmark(
     report_prefix = str(getattr(args, "report_prefix", "") or "").strip() or primary_tag
 
     cand_data_key = (
-        "v65"
-        if primary_tag == "v65"
-        else ("v64" if primary_tag in ("v64", "v64_ckpt50") else ("v63" if primary_tag == "v63" else ("v62" if primary_tag == "v62" else "v64")))
+        "v66"
+        if primary_tag == "v66"
+        else (
+            "v65"
+            if primary_tag == "v65"
+            else ("v64" if primary_tag in ("v64", "v64_ckpt50") else ("v63" if primary_tag == "v63" else ("v62" if primary_tag == "v62" else "v64")))
+        )
     )
     primary_data_dir = PROJECT_ROOT / (
-        args.v65_data_dir
-        if cand_data_key == "v65"
-        else (args.v64_data_dir if cand_data_key == "v64" else (args.v63_data_dir if cand_data_key == "v63" else args.v62_data_dir))
+        args.v66_data_dir
+        if cand_data_key == "v66"
+        else (
+            args.v65_data_dir
+            if cand_data_key == "v65"
+            else (args.v64_data_dir if cand_data_key == "v64" else (args.v63_data_dir if cand_data_key == "v63" else args.v62_data_dir))
+        )
     )
     cand_leak_audit = verify_candidate_zero_blind_leakage(
         primary_data_dir,
@@ -1937,6 +1951,18 @@ def run_unified_fair_benchmark(
                 "gguf": args.v65_gguf,
                 "proxy": args.v65_proxy,
                 "lora": args.v65_lora,
+                "legacy_dir": "",
+            }
+        )
+    if include_v66:
+        arm_specs.append(
+            {
+                "tag": "v66",
+                "label": "V6.6 (V6.6 Q8_0 + V6 Proxy)",
+                "short": "V6.6",
+                "gguf": args.v66_gguf,
+                "proxy": args.v66_proxy,
+                "lora": args.v66_lora,
                 "legacy_dir": "",
             }
         )
@@ -2261,6 +2287,9 @@ def run_unified_fair_benchmark(
     present_tags = {s["tag"] for s in arm_specs}
     pairwise_block: dict[str, Any] = {}
     for a, b in [
+        ("v66", "v5"),
+        ("v66", "v65"),
+        ("v66", "v64_ckpt50"),
         ("v65", "v5"),
         ("v65", "v64_ckpt50"),
         ("v65", "v62"),
@@ -2566,6 +2595,7 @@ def main() -> None:
     parser.add_argument("--include-v64", action="store_true", help="Include V6.4 arm (in --unified-fair or 3-arm mode) with separate V6.4 reports")
     parser.add_argument("--include-v64-ckpt50", action="store_true", help="With --unified-fair, include V6.4 checkpoint-50 zero-retrain arm")
     parser.add_argument("--include-v65", action="store_true", help="With --unified-fair, include V6.5 clean-data retrain arm")
+    parser.add_argument("--include-v66", action="store_true", help="With --unified-fair, include V6.6 expanded 61-doc & online-DPO arm")
     parser.add_argument("--arms", type=str, default="", help="Optional comma/space-separated subset of arms in --unified-fair (e.g. v5,v5_v6p,v6,v62,v64_ckpt50)")
     parser.add_argument("--primary-candidate", type=str, default="", help="Optional primary candidate arm tag in --unified-fair (e.g. v62, v64, v64_ckpt50)")
     parser.add_argument("--out-rep-dir", type=str, default="", help="Optional output report directory override in --unified-fair (e.g. reports/v641)")
@@ -2610,6 +2640,11 @@ def main() -> None:
     parser.add_argument("--v65-lora", type=str, default="checkpoints/dpo_qwen3_4b_v65/final_lora")
     parser.add_argument("--v65-data-dir", type=str, default="data/v65")
     parser.add_argument("--v65-rep-dir", type=str, default="reports/v65")
+    parser.add_argument("--v66-gguf", type=str, default="checkpoints/gguf_v66/sinphony_qwen3_4b_v66_Q8_0.gguf")
+    parser.add_argument("--v66-proxy", type=str, default="checkpoints/vip_proxy_qwen05b_v6/best")
+    parser.add_argument("--v66-lora", type=str, default="checkpoints/dpo_qwen3_4b_v66/final_lora")
+    parser.add_argument("--v66-data-dir", type=str, default="data/v66")
+    parser.add_argument("--v66-rep-dir", type=str, default="reports/v66")
     parser.add_argument("--v64-ckpt50-proxy", type=str, default="checkpoints/vip_proxy_qwen05b_v6/best")
     parser.add_argument("--v64-ckpt50-lora", type=str, default="checkpoints/dpo_qwen3_4b_v64/checkpoint-50")
     args = parser.parse_args()

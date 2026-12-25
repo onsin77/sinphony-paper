@@ -68,7 +68,7 @@ from src.placeholder_guard import (
     restore_placeholders,
 )
 
-PIPELINE_GATE_VERSION = "v6.5.0-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-stutter-cotfg"
+PIPELINE_GATE_VERSION = "v6.6.0-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-stutter-cotfg-bilingualexp"
 # Fail-closed governance (HOLD_DEFAULT_V5): production defaults stay on V5 Clean until a single-run artifact passes ALL Gate 1-8.
 DEFAULT_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v5_clean/best"
 EXPERIMENTAL_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v6/best"

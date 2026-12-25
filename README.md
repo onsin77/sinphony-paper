@@ -1,8 +1,8 @@
 # 🌸 Sinphony Paper
 
-> **面向中文学术论文的可追溯降 AIGC、事实核查与腾讯朱雀闭环审核工作台（v1.6.1 · V5 Clean 默认 + v6.5.0 CoT 事实守卫/结巴病句门禁/缓存优先秒开 + GGUF 加速）**
+> **面向中文学术论文的可追溯降 AIGC、事实核查与腾讯朱雀闭环审核工作台（v1.6.1 · V5 Clean 默认 + v6.6.0 CoT 事实守卫/英文全称防截断/结巴病句门禁/缓存优先秒开 + GGUF 加速）**
 >
-> 集成 **DeepSeek 多源语义重构**、**本地 `Qwen3-4B V5` 净版洗指纹模型（支持 `llama.cpp` GGUF `Q8_0`/`Q6_K` 极速推理与 Transformers NF4 回退；亦提供显式 opt-in 实验候选 `V6.5` / `V6.4-ckpt50` + `V6 Proxy`）**、**风险分层 NLI 守卫 / 确定性结巴与病句门禁 / 公式编号刚性锁（`EQ_REF`）/ 多重集刚性数据锁 / 通用 CoT-before-Verdict fail-closed 事实核查（可选 `deepseek-reasoner`）/ 零排版泄露门禁 / Word 文献交叉引用域原样保留** 与 **腾讯朱雀官方 API 闭环靶向再降**，自带开箱即用的**简洁粉色系本地网页界面**与逐段红绿 Diff 审核报告。
+> 集成 **DeepSeek 多源语义重构**、**本地 `Qwen3-4B V5` 净版洗指纹模型（支持 `llama.cpp` GGUF `Q8_0`/`Q6_K` 极速推理与 Transformers NF4 回退；亦提供显式 opt-in 实验候选 `V6.6` / `V6.5` + `V6 Proxy`）**、**风险分层 NLI 守卫 / 确定性结巴与病句门禁 / 英文首次全称保护 / 公式编号刚性锁（`EQ_REF`）/ 多重集刚性数据锁 / 通用 CoT-before-Verdict fail-closed 事实核查（可选 `deepseek-reasoner`）/ 零排版泄露门禁 / Word 文献交叉引用域原样保留** 与 **腾讯朱雀官方 API 闭环靶向再降**，自带开箱即用的**简洁粉色系本地网页界面**与逐段红绿 Diff 审核报告。
 >
 > > ⚠️ **透明定位说明**：第三方 AIGC 检测平台均属持续演化的黑盒算法，任何工具都不应承诺“包过”或替代作者人工终审。本工作台定位于**可追溯、重保真、可核验的中文学术写作去模板化与审核辅助工具**；所有实测数据均标注对应版本、样本范围与核验口径，绝不混版包装。
 
@@ -328,7 +328,7 @@ $env:HF_ENDPOINT = "https://hf-mirror.com"
 >
 > | 执行模式 | 当前默认权重 | 9 篇盲测官方朱雀（Gate 1–2） | 异构独立事实审计（Gate 8） | 治理状态 |
 > |---|---|---|---|---|
-> | **`cascade + fact-check`（默认 Web/CLI 引擎）** | `V5 Clean` | **已全量实测**（`v6.5.0`：V5 `8.05%` `6/9` / `V6.5` **`2.27%` `7/9`**，Gate 1 PASS，Gate 2 差 1 篇） | `v6.5.0` `deepseek-reasoner`（100% 覆盖 219/219）：V5 **`72.9%`** / `V6.4-ckpt50` **`82.9%`** / `V6.5` **`86.3%`**（较 `v6.4.3` V5 `54.7%` 提升 `+18.2~31.6pp`，仍 `<97%`） | **`HOLD_DEFAULT_V5`** |
+> | **`cascade + fact-check`（默认 Web/CLI 引擎）** | `V5 Clean` | **已全量实测**（`v6.6.0`：V5 `4.30%` `6/9` / 实验 `V6.6` **`0.00%` `9/9`**，conf `0.0495`，**Gate 1–7 全通 `9/10`**） | `v6.6.0` `deepseek-reasoner`（100% 覆盖）：V5 `77.4%` / `V6.6` **`78.8%`**（`v6.5.0` `V6.5` `86.3%`，均 `<97%`） | **`HOLD_DEFAULT_V5`** |
 > | **`local + no-fact`（100% 离线）** | `V5 Clean` | **已全量实测**（`v6.4.1`：V5 `1.19%` / 实验 `V6.4-ckpt50` **`0.00%` 9/9**） | `v6.4.1` `deepseek-chat`: V5 `94.7%` / `V6.4-ckpt50` `95.6%`（均 `<97%`） | **`HOLD_DEFAULT_V5`** |
 > | **`local + fact-check`（本地生成 + 只读核查）** | `V5 Clean` | `v6.4.2` 因朱雀 Key 达 50 万上限未完成（0/9） | `v6.4.2` `deepseek-reasoner`: V5 `51.2%` / `V6.4-ckpt50` **`58.4%`**（均 `<97%`） | **`HOLD_DEFAULT_V5`** |
 >
@@ -349,22 +349,23 @@ $env:HF_ENDPOINT = "https://hf-mirror.com"
 | **DeepSeek `deepseek-chat` 事实 `factual_ok`（纯本地）** | 72/76 (`94.7%`) | 74/80 (`92.5%`) | 86/93 (`92.5%`) | 78/84 (`92.9%`) | **86/90 (`95.6%`)** |
 | **单篇平均耗时（同机器 `Q8_0`）** | 84.8 s | 82.5 s | 77.7 s | 72.3 s | 74.3 s |
 
-#### 2. `v6.5.0`（生产默认 `cascade+fc` 三臂同管线）与 `v6.4.3` 异构独立 `deepseek-reasoner` 盲测对照（`HOLD_DEFAULT_V5`）
+#### 2. `v6.6.0`（61 篇 `V6.6` 首破 `9/9` 朱雀 `0.00%`）与 `v6.5.0` / `v6.4.3` 生产默认 `cascade+fc` 盲测对照（`HOLD_DEFAULT_V5`）
 
-> 详细报告：[docs/V6_5_VERIFICATION_REPORT.md](docs/V6_5_VERIFICATION_REPORT.md)、[docs/V6_4_3_VERIFICATION_REPORT.md](docs/V6_4_3_VERIFICATION_REPORT.md)、[docs/V6_4_2_VERIFICATION_REPORT.md](docs/V6_4_2_VERIFICATION_REPORT.md)；脱敏汇总：[docs/benchmarks/v65_cascade_zq_unified_fair_ab_summary.json](docs/benchmarks/v65_cascade_zq_unified_fair_ab_summary.json)（含官方朱雀）、[docs/benchmarks/v65_cascade_unified_fair_ab_summary.json](docs/benchmarks/v65_cascade_unified_fair_ab_summary.json)。  
-> 全部对比臂均由完全冻结的异构独立 `deepseek-reasoner`（4096 tok、独立提示词与独立缓存，100% 覆盖 `219/219` 段）完成无循环事实审计；`V5` 与 `V6.5` 已完成全量 18 篇官方腾讯朱雀实测（新增 `88,505` tokens），`V6.5` 在朱雀与独立事实审计上全面领先 `V5`，因 Gate 2（`7/9` vs `≥8/9`）与 Gate 8（`86.3%` vs `≥97%`）尚未全通，严格保持 **`HOLD_DEFAULT_V5`**。
+> 详细报告：[docs/V6_6_VERIFICATION_REPORT.md](docs/V6_6_VERIFICATION_REPORT.md)、[docs/V6_5_VERIFICATION_REPORT.md](docs/V6_5_VERIFICATION_REPORT.md)、[docs/V6_4_3_VERIFICATION_REPORT.md](docs/V6_4_3_VERIFICATION_REPORT.md)；脱敏汇总：[docs/benchmarks/v66_cascade_unified_fair_ab_summary.json](docs/benchmarks/v66_cascade_unified_fair_ab_summary.json)、[docs/benchmarks/v65_cascade_zq_unified_fair_ab_summary.json](docs/benchmarks/v65_cascade_zq_unified_fair_ab_summary.json)。  
+> 全部对比臂均由完全冻结的异构独立 `deepseek-reasoner`（4096 tok、独立提示词与独立缓存，100% 覆盖）完成无循环事实审计；引入 28 篇 2018–2022 年顶刊非 CS 语料（61 篇零泄漏）的 **`V6.6`** 在默认 `cascade+fc` 下首次实现 **官方腾讯朱雀 `9/9` 全部 `0.00%`（软置信度 `0.0495`）并通过 `9/10` 门禁（Gate 1–7 全通）**，因异构 `deepseek-reasoner` Gate 8（`78.8%`）仍低于 `97%` 硬阈值，严格保持 **`HOLD_DEFAULT_V5`**。
 
-| 指标（生产默认 `--engine cascade --mode deep --with-fact-check`） | `v6.4.3` V5（旧基线） | `v6.5.0` V5（生产默认） | `v6.5.0` V6.4-ckpt50（实验） | **`v6.5.0` V6.5（零残留新候选）** |
+| 指标（生产默认 `--engine cascade --mode deep --with-fact-check`） | `v6.4.3` V5（旧基线） | `v6.6.0` V5（生产默认） | `v6.5.0` V6.5（33 篇） | **`v6.6.0` V6.6（61 篇新候选）** |
 |---|---:|---:|---:|---:|
-| **官方腾讯朱雀 AI 均值 / `0.00%` 篇数（AI 原稿 `28.25%`）** | 未缓存 | `8.05%` / `6/9`（conf `0.1337`） | 未缓存 | **`2.27%` / `7/9`**（conf **`0.0962`**, Gate 1 PASS） |
-| **异构独立 `deepseek-reasoner` `factual_ok`** | 41/75 (`54.7%`) | 51/70 (`72.9%`, `+18.2pp`) | 63/76 (`82.9%`) | **63/73 (`86.3%`, `+31.6pp`)** |
-| **异构独立 `deepseek-reasoner` `fully_clean`（sev）** | 40/75 (`53.3%`, sev=17) | 50/70 (`71.4%`, sev=5) | 63/76 (`82.9%`, sev=4) | **62/73 (`84.9%`, sev=5)** |
-| **改写覆盖段数 / 121（高风险原样保留）** | 75 (`6`) | 70 (`6`) | 76 (`4`) | **73 (`3`)** |
-| **BGE 语义保真（改写段 / 全段均值）** | 0.9587 / 0.9744 | 0.9604 / 0.9760 | 0.9634 / 0.9766 | **0.9656 / 0.9784** |
-| **NLI 双向矛盾（改写段篇均 `≤0.009` / 最大 / `>0.05`段）** | 0.0068 / 0.0797 / 1 | **0.0037** / 0.0351 / 0 | 0.0051 / 0.0461 / 0 | 0.0066 / 0.1224 / 1 |
-| **门禁前本地候选幻觉英文率（`stage_cache`）** | 22/483 (`4.55%`) | 8/492 (`1.63%`) | 4/550 (`0.73%`) | **2/549 (`0.36%`)** |
+| **官方腾讯朱雀 AI 均值 / `0.00%` 篇数（AI 原稿 `28.25%`）** | 未缓存 | `4.30%` / `6/9`（conf `0.1078`） | `2.27%` / `7/9`（conf `0.0962`） | **`0.00%` / `9/9`**（conf **`0.0495`**, **Gate 1–2 PASS**） |
+| **异构独立 `deepseek-reasoner` `factual_ok`** | 41/75 (`54.7%`) | 48/62 (`77.4%`) | **63/73 (`86.3%`)** | 67/85 (`78.8%`) |
+| **异构独立 `deepseek-reasoner` `fully_clean`（sev）** | 40/75 (`53.3%`, sev=17) | 48/62 (`77.4%`, sev=4) | **62/73 (`84.9%`, sev=5)** | 66/85 (`77.6%`, sev=9) |
+| **改写覆盖段数 / 121（高风险原样保留）** | 75 (`6`) | 62 (`6`) | 73 (`3`) | **85 (`5`)** |
+| **BGE 语义保真（改写段 / 全段均值）** | 0.9587 / 0.9744 | 0.9702 / 0.9845 | 0.9656 / 0.9784 | **0.9693 / 0.9782** |
+| **NLI 双向矛盾（改写段篇均 `≤0.009` / 最大 / `>0.05`段）** | 0.0068 / 0.0797 / 1 | **0.0053** / 0.0382 / 0 | 0.0066 / 0.1224 / 1 | **0.0065** / 0.0753 / 1（**OK**） |
+| **门禁前本地候选幻觉英文率（`stage_cache`）** | 22/483 (`4.55%`) | 14/478 (`2.93%`) | 2/549 (`0.36%`) | **1/553 (`0.18%`)**（`16.3×` 优于 V5） |
+| **单篇平均耗时（同机器 `Q8_0`）** | 136.0 s | 138.2 s | 174.0 s | **133.6 s**（快于 V5） |
 | **终稿刚性锁（含 `EQ_REF`）/ 排版 / 幻觉英文 / 多余空格** | 100% / 0 / 0 / 0 | 100% / 0 / 0 / 0 | 100% / 0 / 0 / 0 | **100% / 0 / 0 / 0** |
-| **最终 Fail-Closed 判定（`verdict`）** | 基线 | 基线 | `HOLD_DEFAULT_V5` | **`HOLD_DEFAULT_V5`** |
+| **最终 Fail-Closed 判定（`verdict`）** | 基线 | 基线 | `HOLD_DEFAULT_V5` | **`HOLD_DEFAULT_V5`**（`9/10` 通过） |
 
 ### v1.5 历史级联单稿工程快照（RTX 5070 Laptop 8GB · 单篇中文课程综述，35 段正文）
 
