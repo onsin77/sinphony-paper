@@ -5,7 +5,7 @@
 > 2. **零 `P2-2` 遗留 V6.5 数据集与重训模型**（`scripts/34_build_v65_clean_sft_dpo.py`：`0` 条 `<140` 字、`0` 条 `<3` 句、`33/33` 篇全覆盖、`0` 条非 strict 负例、`51.0%` 非 CS DPO 覆盖、`100` 对忠实度/流畅度难负样本、`0` 盲测与验证集泄漏），在冻结同管线下将独立 `deepseek-reasoner` 事实准确率再推高至 **`86.3%`**（领先同管线 `V5` **`+13.4pp`**、领先同管线 `V6.4-ckpt50` **`+3.4pp`**），门禁前幻觉英文候选率降至 **`0.36%`（2/549）**；
 > 3. **GitHub Issues #1 & #2 真实部署 Bug 全量闭环修复**（Windows PowerShell 5.1 UTF-8 BOM / `$LASTEXITCODE` / `uv --index-strategy unsafe-best-match`、HuggingFace 模型缓存优先 `local_files_only=True` 秒加载 + 镜像自动回退、Phase 3 零吞吐折损逐段实时进度反馈），全量单测 **`46/46` 通过**、隐私门禁 **`0` 违规（100 文件）**。
 >
-> **治理立场**：因当前腾讯朱雀配额已近上限，本轮全程 `--zhuque-cache-only`（**`0` 次朱雀调用**），Gate 1–2 诚实判 `FAIL`；且独立 `deepseek-reasoner` Gate 8（`86.3%`）虽大幅跃升 `+31.6pp`，仍低于现有 `online_strict`（`≥97%`）硬阈值，因此生产默认权重**继续严格保持 `HOLD_DEFAULT_V5`（`V5 Clean`）**，不提前切默认权重。
+> **治理立场**：后续使用新腾讯朱雀 API 额度对完全相同的冻结产物（`V5` vs `V6.5`，18 篇，消耗 `88,505` tokens，零重跑）补测官方朱雀后，**`V6.5` 以 `2.27%` 均值（`7/9` 篇 `0.00%`、软置信度 `0.0962`）大幅击败同管线 `V5` 的 `8.05%`（`6/9` 篇 `0.00%`、软置信度 `0.1337`）并通过 Gate 1**；但 `0.00%` 篇数为 `7/9`（仅差 1 篇未达 Gate 2 `≥8/9`，两篇非零均集中在缺语料的经管 `15.38%` 与心理学 `5.03%`），且独立 `deepseek-reasoner` Gate 8（`86.3%`）虽跃升 `+31.6pp` 仍低于 `97%` 硬阈值，因此生产默认权重**继续严格保持 `HOLD_DEFAULT_V5`（`V5 Clean`）**。
 
 ---
 
@@ -55,16 +55,17 @@
 
 ## 三、`v6.5.0` 生产默认 `cascade + fact-check` 三臂同管线公平盲测结果（9 篇 121 段）
 
-- **受控脱敏产物**：[docs/benchmarks/v65_cascade_unified_fair_ab_summary.json](benchmarks/v65_cascade_unified_fair_ab_summary.json)
-- **管线指纹（3 臂完全一致）**：`pipeline_gate_version=v6.5.0-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-stutter-cotfg`，`pipeline_code_sha256=c28ed0736495b0e64a5a72f0885cb14e15b2193e156938d112c9d0866163f9bb`
+- **受控脱敏产物**：3 臂无朱雀版 [docs/benchmarks/v65_cascade_unified_fair_ab_summary.json](benchmarks/v65_cascade_unified_fair_ab_summary.json)；同指纹补测官方朱雀 2 臂版（`V5` vs `V6.5`）[docs/benchmarks/v65_cascade_zq_unified_fair_ab_summary.json](benchmarks/v65_cascade_zq_unified_fair_ab_summary.json)
+- **管线指纹（完全一致）**：`pipeline_gate_version=v6.5.0-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-stutter-cotfg`，`pipeline_code_sha256=c28ed0736495b0e64a5a72f0885cb14e15b2193e156938d112c9d0866163f9bb`
 - **异构独立事实审计（`scripts/33_audit_fact_fidelity.py`）**：`mode=independent_reasoner`，`model=deepseek-reasoner`，`max_tokens=4096`，`independent_auditor=True`，**覆盖率 `219 / 219 = 100.0%`（0 解析错误）**；
   - **Token 透明分拆**：激活缓存原计费合计 `262,615` tokens = 本次会话新增 `218` calls / `261,273` tokens + `1` 次缓存命中（历史原计费 `1,342` tokens）。
-- **腾讯朱雀账目**：全程 `--zhuque-cache-only`（**`0` 次新增调用 / `0` tokens**），Gate 1–2 严格留白判 `FAIL`。
+- **腾讯朱雀官方实测账目（`v65_cascade_zq`，零重跑复测同一批 18 篇终稿）**：`cache_only=False`；激活缓存键 `27` 个（`9` AI 原稿 `43,691` + `V5` `44,013` + `V6.5` `44,492` = `132,196` tokens），本次新增 `18` calls / **`88,505` tokens**（`9` 次原稿缓存命中）。`V6.5` 均值 **`2.27%`**（`7/9` 篇 `0.00%`，软置信度 `0.0962`）显著优于同管线 `V5` 的 **`8.05%`**（`6/9` 篇 `0.00%`，软置信度 `0.1337`），**Gate 1 PASS**；唯一两篇非零为 `blind_08 (mgmt_mkt_ecom, 15.38%)` 与 `blind_09 (psychology, 5.03%)`（Gate 2 `7/9` 差 1 篇）。
 
 ### 1. 同管线公平三臂对比 + 与 `v6.4.3` 跨版本因子分解
 
 | 指标（生产默认 `--engine cascade --mode deep --with-fact-check`） | `v6.4.3` V5（旧基线） | `v6.4.3` V6.4-ckpt50 | `v6.5.0` V5（生产默认权重） | `v6.5.0` V6.4-ckpt50 | **`v6.5.0` V6.5（新候选）** |
 |---|---:|---:|---:|---:|---:|
+| **官方腾讯朱雀 AI 均值（AI 原稿 `28.25%`，Gate 1）** | 未缓存 | 未缓存 | `8.05%`（`6/9` 篇 `0%`, conf `0.1337`） | 未缓存 | **`2.27%`**（**`7/9` 篇 `0%`**, conf **`0.0962`**, **Gate 1 PASS**） |
 | **异构独立 `deepseek-reasoner` `factual_ok`** | 41/75 (`54.7%`) | 50/87 (`57.5%`) | 51/70 (`72.9%`) | 63/76 (`82.9%`) | **63/73 (`86.3%`)** |
 | **异构独立 `deepseek-reasoner` `fully_clean`** | 40/75 (`53.3%`) | 45/87 (`51.7%`) | 50/70 (`71.4%`) | 63/76 (`82.9%`) | **62/73 (`84.9%`)** |
 | **严重口语/病句段数（`sev`）** | 17 | 14 | **5** | **4** | **5** |
@@ -75,8 +76,7 @@
 | **终稿刚性锁（含 `EQ_REF`）/ 排版 / 幻觉英文 / 多余空格** | 100% / 0 / 0 / 0 | 100% / 0 / 0 / 0 | 100% / 0 / 0 / 0 | 100% / 0 / 0 / 0 | **100% / 0 / 0 / 0** |
 | **代理风险均值（原文 → 改写后）** | 0.3398 → 0.1002 | 0.3255 → 0.0752 | 0.3398 → 0.1087 | 0.3255 → 0.1032 | 0.3255 → 0.1172 |
 | **Phase 4 Gate 7（46 单测 + 100 文件 0 隐私违规 + 全哈希）** | — | PASS | — | — | **PASS** |
-| **官方腾讯朱雀（Gate 1–2）** | 未缓存 | 未缓存 | 未缓存（0 API） | 未缓存（0 API） | **未缓存（0 API，FAIL）** |
-| **最终 Fail-Closed 判定（`verdict`）** | 基线 | `HOLD_DEFAULT_V5` | 基线 | `HOLD_DEFAULT_V5` | **`HOLD_DEFAULT_V5`** |
+| **最终 Fail-Closed 判定（`verdict`）** | 基线 | `HOLD_DEFAULT_V5` | 基线 | `HOLD_DEFAULT_V5` | **`HOLD_DEFAULT_V5`**（仅余 Gate 2 & Gate 8） |
 
 ### 2. 关键结论与诚实边界
 1. **纯管线收益巨大且即时惠及现有 `V5 Clean` 生产默认用户**：即使不换模型权重，仅升级 `v6.5.0` 管线就使 `V5` 的独立 `deepseek-reasoner` 事实准确率跃升 **`+18.2pp`（`54.7% → 72.9%`）**、全清洁率跃升 **`+18.1pp`（`53.3% → 71.4%`）**、严重语病段数下降 **`70.6%`（`17 → 5`）**、NLI 矛盾均值减半（`0.0068 → 0.0037`）。

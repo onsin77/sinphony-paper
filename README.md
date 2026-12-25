@@ -328,7 +328,7 @@ $env:HF_ENDPOINT = "https://hf-mirror.com"
 >
 > | 执行模式 | 当前默认权重 | 9 篇盲测官方朱雀（Gate 1–2） | 异构独立事实审计（Gate 8） | 治理状态 |
 > |---|---|---|---|---|
-> | **`cascade + fact-check`（默认 Web/CLI 引擎）** | `V5 Clean` | 待新朱雀额度补测（历史单稿 `v1.5` 曾实测 `100%→0%`） | `v6.5.0` `deepseek-reasoner`（100% 覆盖 219/219）：V5 **`72.9%`** / `V6.4-ckpt50` **`82.9%`** / `V6.5` **`86.3%`**（较 `v6.4.3` V5 `54.7%` 提升 `+18.2~31.6pp`，仍 `<97%`） | **`HOLD_DEFAULT_V5`** |
+> | **`cascade + fact-check`（默认 Web/CLI 引擎）** | `V5 Clean` | **已全量实测**（`v6.5.0`：V5 `8.05%` `6/9` / `V6.5` **`2.27%` `7/9`**，Gate 1 PASS，Gate 2 差 1 篇） | `v6.5.0` `deepseek-reasoner`（100% 覆盖 219/219）：V5 **`72.9%`** / `V6.4-ckpt50` **`82.9%`** / `V6.5` **`86.3%`**（较 `v6.4.3` V5 `54.7%` 提升 `+18.2~31.6pp`，仍 `<97%`） | **`HOLD_DEFAULT_V5`** |
 > | **`local + no-fact`（100% 离线）** | `V5 Clean` | **已全量实测**（`v6.4.1`：V5 `1.19%` / 实验 `V6.4-ckpt50` **`0.00%` 9/9**） | `v6.4.1` `deepseek-chat`: V5 `94.7%` / `V6.4-ckpt50` `95.6%`（均 `<97%`） | **`HOLD_DEFAULT_V5`** |
 > | **`local + fact-check`（本地生成 + 只读核查）** | `V5 Clean` | `v6.4.2` 因朱雀 Key 达 50 万上限未完成（0/9） | `v6.4.2` `deepseek-reasoner`: V5 `51.2%` / `V6.4-ckpt50` **`58.4%`**（均 `<97%`） | **`HOLD_DEFAULT_V5`** |
 >
@@ -351,11 +351,12 @@ $env:HF_ENDPOINT = "https://hf-mirror.com"
 
 #### 2. `v6.5.0`（生产默认 `cascade+fc` 三臂同管线）与 `v6.4.3` 异构独立 `deepseek-reasoner` 盲测对照（`HOLD_DEFAULT_V5`）
 
-> 详细报告：[docs/V6_5_VERIFICATION_REPORT.md](docs/V6_5_VERIFICATION_REPORT.md)、[docs/V6_4_3_VERIFICATION_REPORT.md](docs/V6_4_3_VERIFICATION_REPORT.md)、[docs/V6_4_2_VERIFICATION_REPORT.md](docs/V6_4_2_VERIFICATION_REPORT.md)；脱敏汇总：[docs/benchmarks/v65_cascade_unified_fair_ab_summary.json](docs/benchmarks/v65_cascade_unified_fair_ab_summary.json)、[docs/benchmarks/v643_cascade_unified_fair_ab_summary.json](docs/benchmarks/v643_cascade_unified_fair_ab_summary.json)。  
-> 全部对比臂均由完全冻结的异构独立 `deepseek-reasoner`（4096 tok、独立提示词与独立缓存，100% 覆盖 `219/219` 段）完成无循环事实审计；因朱雀配额已达上限，本轮 `0` 次朱雀调用，Gate 1–2 诚实留待新额度补测，严格保持 **`HOLD_DEFAULT_V5`**。
+> 详细报告：[docs/V6_5_VERIFICATION_REPORT.md](docs/V6_5_VERIFICATION_REPORT.md)、[docs/V6_4_3_VERIFICATION_REPORT.md](docs/V6_4_3_VERIFICATION_REPORT.md)、[docs/V6_4_2_VERIFICATION_REPORT.md](docs/V6_4_2_VERIFICATION_REPORT.md)；脱敏汇总：[docs/benchmarks/v65_cascade_zq_unified_fair_ab_summary.json](docs/benchmarks/v65_cascade_zq_unified_fair_ab_summary.json)（含官方朱雀）、[docs/benchmarks/v65_cascade_unified_fair_ab_summary.json](docs/benchmarks/v65_cascade_unified_fair_ab_summary.json)。  
+> 全部对比臂均由完全冻结的异构独立 `deepseek-reasoner`（4096 tok、独立提示词与独立缓存，100% 覆盖 `219/219` 段）完成无循环事实审计；`V5` 与 `V6.5` 已完成全量 18 篇官方腾讯朱雀实测（新增 `88,505` tokens），`V6.5` 在朱雀与独立事实审计上全面领先 `V5`，因 Gate 2（`7/9` vs `≥8/9`）与 Gate 8（`86.3%` vs `≥97%`）尚未全通，严格保持 **`HOLD_DEFAULT_V5`**。
 
 | 指标（生产默认 `--engine cascade --mode deep --with-fact-check`） | `v6.4.3` V5（旧基线） | `v6.5.0` V5（生产默认） | `v6.5.0` V6.4-ckpt50（实验） | **`v6.5.0` V6.5（零残留新候选）** |
 |---|---:|---:|---:|---:|
+| **官方腾讯朱雀 AI 均值 / `0.00%` 篇数（AI 原稿 `28.25%`）** | 未缓存 | `8.05%` / `6/9`（conf `0.1337`） | 未缓存 | **`2.27%` / `7/9`**（conf **`0.0962`**, Gate 1 PASS） |
 | **异构独立 `deepseek-reasoner` `factual_ok`** | 41/75 (`54.7%`) | 51/70 (`72.9%`, `+18.2pp`) | 63/76 (`82.9%`) | **63/73 (`86.3%`, `+31.6pp`)** |
 | **异构独立 `deepseek-reasoner` `fully_clean`（sev）** | 40/75 (`53.3%`, sev=17) | 50/70 (`71.4%`, sev=5) | 63/76 (`82.9%`, sev=4) | **62/73 (`84.9%`, sev=5)** |
 | **改写覆盖段数 / 121（高风险原样保留）** | 75 (`6`) | 70 (`6`) | 76 (`4`) | **73 (`3`)** |
