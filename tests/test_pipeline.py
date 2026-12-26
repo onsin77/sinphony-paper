@@ -3066,7 +3066,6 @@ def test_v62_builder_prompts_chunker_gates_and_dpo_fixes() -> None:
     assert "综上所述" in b31.STYLE_PROMPTS["deep_punchy_ai"]  # inside forbidden list
 
     # 3. Chunker NEVER emits <3-sentence chunks (k=2 removed)
-    s = "第一句用于测试跨学科学术论文长段落的自然分句边界特性。" * 1  # 26 chars
     long_para = (
         "实验数据表明该模型在多源异构图结构特征提取阶段表现出显著的收敛稳定性。"
         "进一步对比消融实验可以发现注意力权重的动态分配机制有效抑制了噪声节点的干扰。"
@@ -4286,13 +4285,14 @@ def test_v641_tiered_nli_cap_and_penalty():
     spec.loader.exec_module(rel_mod)
 
     assert (
-        "v6.7.0" in rel_mod.PIPELINE_GATE_VERSION
+        "v6.7.1" in rel_mod.PIPELINE_GATE_VERSION
         and "nlitier" in rel_mod.PIPELINE_GATE_VERSION
         and "stutter" in rel_mod.PIPELINE_GATE_VERSION
         and "cotfg" in rel_mod.PIPELINE_GATE_VERSION
         and "bilingualexp" in rel_mod.PIPELINE_GATE_VERSION
         and "statsig" in rel_mod.PIPELINE_GATE_VERSION
         and "2stagefg" in rel_mod.PIPELINE_GATE_VERSION
+        and "syntaxrep" in rel_mod.PIPELINE_GATE_VERSION
     )
     # Low-risk (<0.35): strict 0.06 ceiling (blocks 0.15-0.25 outliers like psychology p#7)
     assert rel_mod.effective_nli_contra_max(0.10, 0.25, use_llm_fact_critic=False) == 0.06
@@ -4809,6 +4809,105 @@ def test_v67_generic_syntax_statsig_and_two_stage_fact_guard() -> None:
     )
     assert r2.fully_clean is False and r2.factual_ok is False and "情态" in r2.issue
     assert seen_sys == [STRICT_HIGH_RISK_FACT_PROMPT, STRICT_SUBTLE_LOGIC_SYNTAX_PROMPT]
+
+
+def test_v671_bugfix_false_positives_backend_and_phase5b(tmp_path: Path, monkeypatch) -> None:
+    """Regression tests for v6.7.1 bug fixes: CJK syntax/stat-sig false positives, Web backend check, transformers overlong counter & Phase 5b parity."""
+    import inspect
+    import importlib.util
+
+    from app.sinphony_server import SinphonyApp
+    from src.auto_deaigc_engine import has_word_stutter_or_broken_syntax
+    from src.fact_guard import check_polarity_preservation
+    from src.local_llm_backend import LocalV5Generator
+
+    # 1. Valid academic Chinese terms MUST NOT be false-rejected by broken-syntax regexes
+    assert has_word_stutter_or_broken_syntax("回归模型中的被解释变量为企业绩效。", "回归中，被解释变量为企业绩效。") is False
+    assert has_word_stutter_or_broken_syntax("参与实验的被试均签署了知情同意书。", "所有实验被试均签署了知情同意书。") is False
+    assert has_word_stutter_or_broken_syntax("面对外部冲击，企业的被动防御策略逐步显现。", "企业采取被动防御策略应对冲击。") is False
+    assert has_word_stutter_or_broken_syntax("合同中的被告与原告达成和解。", "本案被告与原告达成和解。") is False
+    assert has_word_stutter_or_broken_syntax("由于条件限制，使用线性模型进行拟合。", "因条件限制，采用线性模型拟合。") is False
+    assert has_word_stutter_or_broken_syntax("由于成本较高，使用者难以接受。", "因成本较高，用户难以接受。") is False
+    # True broken syntax MUST still be caught
+    assert has_word_stutter_or_broken_syntax("该研究推动了该领域的被重视。", "该研究推动该领域受到广泛重视。") is True
+    assert has_word_stutter_or_broken_syntax("该领域的被忽视导致结论偏误。", "该领域长期受到忽视导致结论偏误。") is True
+    assert has_word_stutter_or_broken_syntax("由于样本过小，使得模型难以收敛。", "样本过小导致模型难以收敛。") is True
+
+    # 2. Negated statistical-significance claims MUST NOT false-trigger polarity_stat_sig_dropped
+    for neg_src, neg_cand in [
+        ("实验结果表明，该方法未能显著提升模型准确率。", "实验结果表明，该方法对模型准确率的提升效果不明显。"),
+        ("对比发现，两组样本并未显著降低误差。", "对比发现，两组样本的误差降幅有限。"),
+        ("现有算法难以显著改善长尾分布下的召回率。", "现有算法对长尾分布召回率的改进效果有限。"),
+        ("回归显示该变量不存在显著差异。", "回归显示该变量未表现出明显区别。"),
+        ("该方法无法产生显著影响。", "该方法的作用十分有限。"),
+    ]:
+        ok_neg, r_neg = check_polarity_preservation(neg_src, neg_cand)
+        assert ok_neg is True and not r_neg, f"Unexpected false positive on {neg_src!r}: {r_neg}"
+    # Positive claims (including 不仅/未标注 context) MUST still trigger when 显著 is dropped
+    for pos_src, pos_cand in [
+        ("该方法不仅显著提升了精度，还降低了成本。", "该方法不仅提升了精度，还降低了成本。"),
+        ("模型在未标注数据上显著提升准确率。", "模型在未标注数据上提升了准确率。"),
+    ]:
+        ok_pos, r_pos = check_polarity_preservation(pos_src, pos_cand)
+        assert ok_pos is False and "polarity_stat_sig_dropped" in r_pos
+
+    # 3. LocalV5Generator._generate_batch_transformers increments skipped_overlong_count
+    class _DummyEnc(dict):
+        def to(self, _dev):
+            return self
+
+    class _DummyShape:
+        def __init__(self, n: int):
+            self.shape = (1, n)
+
+    class _DummyTok:
+        def apply_chat_template(self, msgs, tokenize=False, add_generation_prompt=True):
+            return "prompt"
+
+        def __call__(self, prompt_str, return_tensors="pt", truncation=False):
+            return _DummyEnc(input_ids=_DummyShape(9999))
+
+    gen = LocalV5Generator(backend="transformers", max_prompt_tokens=128)
+    gen._tokenizer = _DummyTok()
+    done_ids: list[int] = []
+    out_batch = gen._generate_batch_transformers([{"masked_src": "测试段落"}], on_request_done=done_ids.append)
+    assert out_batch == [[]]
+    assert gen.skipped_overlong_count == 1
+    assert done_ids == [0]
+
+    # 4. SinphonyApp.start_run rejects gguf-only without llama-server when lora is missing
+    app = SinphonyApp(project_root=tmp_path, runs_dir=tmp_path / "runs", env_path=tmp_path / ".env", cache_dir=tmp_path / "cache")
+    in_pdf = tmp_path / "sample.pdf"
+    in_pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+    meta = app.create_upload("sample.pdf", in_pdf.read_bytes())
+    monkeypatch.setattr(
+        app,
+        "get_model_status",
+        lambda: {
+            "proxy_ready": True,
+            "lora_ready": False,
+            "gguf_ready": True,
+            "llama_server_ready": False,
+        },
+    )
+    with pytest.raises(RuntimeError, match="llama-server|洗指纹权重"):
+        app.start_run(meta["run_id"], engine="local", local_backend="auto")
+    with pytest.raises(RuntimeError, match="llama_cpp"):
+        app.start_run(meta["run_id"], engine="local", local_backend="llama_cpp")
+
+    # 5. Phase 5b _select_safe_zhuque_updates exposes `mode` parameter and aligns with tiered NLI + CJK space + 2-stage verify
+    rel_p = PROJECT_ROOT / "scripts" / "release_deaigc.py"
+    spec = importlib.util.spec_from_file_location("rel_v671_test", str(rel_p))
+    assert spec is not None and spec.loader is not None
+    rel_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rel_mod)
+    sig = inspect.signature(rel_mod._select_safe_zhuque_updates)
+    assert "mode" in sig.parameters
+    src_fn = inspect.getsource(rel_mod._select_safe_zhuque_updates)
+    assert "effective_nli_contra_max" in src_fn
+    assert "has_spurious_cjk_punc_space" in src_fn
+    assert "two_stage_verify" in src_fn
+
 
 
 

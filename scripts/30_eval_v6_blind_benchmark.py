@@ -654,7 +654,7 @@ def prepare_blind_ai_drafts(
                 ds = DeepSeekClient(model="deepseek-chat", max_tokens_budget=1_500_000)
             core_paras = select_core_slice(doc["full_body_paras"])
             ai_paras: list[str] = []
-            for p_i, h_para in enumerate(core_paras):
+            for _p_i, h_para in enumerate(core_paras):
                 masked_h, mp = protect_with_placeholders(h_para, terms=terms)
                 max_tok = min(1100, max(320, int(len(masked_h) * 2.2)))
                 best_ai = h_para

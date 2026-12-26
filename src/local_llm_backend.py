@@ -530,6 +530,7 @@ class LocalV5Generator:
                 prompt_str = self._tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
                 enc = self._tokenizer(prompt_str, return_tensors="pt", truncation=False)
                 if enc["input_ids"].shape[1] > self.max_prompt_tokens:
+                    self.skipped_overlong_count += 1
                     print(
                         f"  [Local transformers warn] Skipping overlong prompt ({enc['input_ids'].shape[1]} > {self.max_prompt_tokens} tokens)",
                         flush=True,

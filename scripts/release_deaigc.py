@@ -68,7 +68,7 @@ from src.placeholder_guard import (
     restore_placeholders,
 )
 
-PIPELINE_GATE_VERSION = "v6.7.0-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-stutter-v2-cotfg-bilingualexp-statsig-2stagefg-syntaxrep"
+PIPELINE_GATE_VERSION = "v6.7.1-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-stutter-v3-cotfg-bilingualexp-statsig-v2-2stagefg-syntaxrep-v2"
 # Fail-closed governance (HOLD_DEFAULT_V5): production defaults stay on V5 Clean until a single-run artifact passes ALL Gate 1-8.
 DEFAULT_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v5_clean/best"
 EXPERIMENTAL_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v6/best"
@@ -1434,6 +1434,7 @@ def _generate_zhuque_targeted_ds_seeds(
     terms: list[str],
     round_idx: int,
     use_fact_critic: bool,
+    fact_client: DeepSeekClient | None = None,
 ) -> dict[int, list[tuple[str, str]]]:
     """Generate fresh Zhuque-feedback-targeted DeepSeek seeds (window-block + single-para) for flagged paras ONLY."""
     seeds: dict[int, list[tuple[str, str]]] = {i: [] for i in flagged_indices}
@@ -1527,8 +1528,9 @@ def _generate_zhuque_targeted_ds_seeds(
             det_ok, _, _, _ = run_deterministic_fact_guards(src, txt)
             c_cur = compute_copy_ratio(txt, [cur], n=13)
             fact_ok = True
-            if use_fact_critic and rig_ok and not leak and det_ok:
-                fa = audit_candidate_fidelity(src, txt, ds_client, strict_high_risk=True)
+            audit_cli = fact_client or ds_client
+            if use_fact_critic and audit_cli is not None and rig_ok and not leak and det_ok:
+                fa = audit_candidate_fidelity(src, txt, audit_cli, strict_high_risk=True)
                 fact_ok = fa.audited and fa.factual_ok
             scored.append(((0 if (rig_ok and not leak and det_ok) else 1, 0 if fact_ok else 1, c_cur), st_name, txt))
         scored.sort(key=lambda x: x[0])
@@ -1615,6 +1617,7 @@ def _select_safe_zhuque_updates(
     engine_mode: str,
     round_idx: int,
     cfg_thresholds: dict[str, Any] | None = None,
+    mode: str = "deep",
 ) -> dict[int, dict[str, Any]]:
     """Verify & select strictly factual, gate-passing, non-regressing V5-washed updates for Zhuque-flagged paragraphs."""
     updates: dict[int, dict[str, Any]] = {}
@@ -1669,11 +1672,17 @@ def _select_safe_zhuque_updates(
             short_p = len(src.strip()) < 115
             min_bge = max(0.80, float(preset["bge_min"]) - 0.04) if short_p else float(preset["bge_min"])
 
+            orig_p_i = float(results[idx].get("orig_v5_prob", cur_v5))
+            tier_nli_cap = effective_nli_contra_max(
+                orig_p_i,
+                nli_contra_max,
+                use_llm_fact_critic=bool(use_fact_critic and ds_client is not None),
+            )
             eligible: list[tuple[float, float, float, CandidateEval, float, float]] = []
             for e, wp in zip(evals, win_probs):
                 if not e.rigid_ok:
                     continue
-                # R-09: Enforce strict factual/fluency gate & NLI entailment/contradiction (never allow un-gated candidates!)
+                # R-09: Enforce strict factual/fluency gate & tiered NLI ceiling (aligned with Phase 4!)
                 if short_p and not e.gate_passed and e.bge_sim >= min_bge:
                     non_bge_reasons = [r for r in e.gate_reasons if not r.startswith("low_bge:")]
                     if not non_bge_reasons:
@@ -1681,9 +1690,11 @@ def _select_safe_zhuque_updates(
                         e.gate_passed = True
                 if not e.gate_passed:
                     continue
-                if e.bge_sim < min_bge or e.nli_entail < nli_entail_min or e.nli_contra > nli_contra_max:
+                if e.bge_sim < min_bge or e.nli_entail < nli_entail_min or e.nli_contra > tier_nli_cap:
                     continue
                 if has_cjk_typography_leak(e.text, source=src):
+                    continue
+                if has_spurious_cjk_punc_space(e.text):
                     continue
                 if has_hallucinated_english_tokens(e.text, source=src):
                     continue
@@ -1700,7 +1711,8 @@ def _select_safe_zhuque_updates(
                     compute_v5_joint_risk(
                         e.v35_prob, wp, cl["cliche_per_100chars"], bu["burstiness_cv"], int(bu["sent_count"]), e.ppl
                     )
-                    + tone_pen,
+                    + tone_pen
+                    + compute_nli_risk_penalty(e.nli_contra),
                     4,
                 )
                 # R-09: Prevent severe local V5/joint-risk regression against current accepted output
@@ -1716,7 +1728,13 @@ def _select_safe_zhuque_updates(
 
             for _, _, _, best_e, best_wp, best_jr in eligible[:4]:
                 if use_fact_critic and ds_client is not None:
-                    fa = audit_candidate_fidelity(src, best_e.text, ds_client, strict_high_risk=True)
+                    fa = audit_candidate_fidelity(
+                        src,
+                        best_e.text,
+                        ds_client,
+                        strict_high_risk=True,
+                        two_stage_verify=(mode == "deep"),
+                    )
                     if not (fa.audited and fa.factual_ok):
                         continue
                     fa_status = "zhuque_refined_v5" if fa.fully_clean else "tone_review"
@@ -2144,7 +2162,7 @@ def infer_model_version(gguf_p: Path | None, lora_arg: str | None, eng: str) -> 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sinphony Paper v1.6.2 (V5 Clean Default + v6.6.0 Hardening + GGUF + Zhuque Closed-Loop) .docx/.pdf De-AIGC CLI")
+    parser = argparse.ArgumentParser(description="Sinphony Paper v1.6.2 (V5 Clean Default + v6.7.1 Hardening + GGUF + Zhuque Closed-Loop) .docx/.pdf De-AIGC CLI")
     parser.add_argument("--input", type=str, required=True, help="Input .docx or .pdf file path")
     parser.add_argument("--output", type=str, required=True, help="Output rewritten .docx file path")
     parser.add_argument("--report-prefix", type=str, default="", help="Output prefix for QA & HTML diff reports")
@@ -2874,28 +2892,23 @@ def main() -> None:
                 "gate_passed": True,
                 "burstiness_cv": orig_bu["burstiness_cv"],
                 "ppl": orig_ppl,
-                "fact_audit_status": "pending_repair" if needs_repair else ("reverted_for_fact_safety" if sel_mode == "reverted_for_fact_safety" else "kept_original"),
-                "fact_audit_issue": fa_res.issue if needs_repair or sel_mode == "reverted_for_fact_safety" else "OK",
+                "fact_audit_status": (
+                    "pending_repair"
+                    if (needs_repair and not fa_res.factual_ok)
+                    else ("reverted_for_fact_safety" if sel_mode == "reverted_for_fact_safety" else "kept_original")
+                ),
+                "fact_audit_issue": (
+                    fa_res.issue
+                    if ((needs_repair and not fa_res.factual_ok) or sel_mode == "reverted_for_fact_safety")
+                    else "OK"
+                ),
                 "high_risk_para": is_high_risk_para,
                 "strict_data_verified": False,
                 "phase4b_reason": "",
             }
 
         # Unified Phase 4b queueing (Zero-Escape + Mandatory Cascade Washing):
-        if needs_repair:
-            rep_reason = "syntax_repair" if rec["selected_strategy"] != "keep_original" else "fact_repair"
-            repair_queue.append((idx, rep_reason, fa_res.issue, "", scored_all))
-        elif (
-            args.engine in ("cascade", "local")
-            and rec["selected_strategy"] == "keep_original"
-            and rec["status"] != "reverted_for_fact_safety"
-            and is_high_risk_para
-        ):
-            repair_queue.append(
-                (idx, "high_risk_keep_original", f"高风险原稿回退(V5={orig_p:.3f})，触发Phase 4b二次重抽", "", scored_all)
-            )
-            rec["fact_audit_status"] = "pending_rescue"
-        elif (
+        if (
             args.engine == "cascade"
             and rec["output"] != src
             and not _is_v5_washed_strategy(rec["selected_strategy"])
@@ -2909,6 +2922,20 @@ def main() -> None:
                     scored_all,
                 )
             )
+        elif needs_repair and rec["selected_strategy"] != "keep_original":
+            repair_queue.append((idx, "syntax_repair", fa_res.issue, rec["output"], scored_all))
+        elif needs_repair and not fa_res.factual_ok:
+            repair_queue.append((idx, "fact_repair", fa_res.issue, "", scored_all))
+        elif (
+            args.engine in ("cascade", "local")
+            and rec["selected_strategy"] == "keep_original"
+            and rec["status"] != "reverted_for_fact_safety"
+            and is_high_risk_para
+        ):
+            repair_queue.append(
+                (idx, "high_risk_keep_original", f"高风险原稿回退(V5={orig_p:.3f})，触发Phase 4b二次重抽", "", scored_all)
+            )
+            rec["fact_audit_status"] = "pending_rescue"
 
         results.append(rec)
         prev_out = rec["output"]
@@ -2943,12 +2970,14 @@ def main() -> None:
             src = body_items[idx]["text"]
             verified_seeds: list[str] = []
 
-            def _is_clean_seed(cand_txt: str) -> bool:
+            def _is_clean_seed(cand_txt: str, *, require_clean: bool = False) -> bool:
                 if len(cand_txt) < 25 or cand_txt.strip() == src.strip():
                     return False
                 if not check_rigid_tokens(src, cand_txt, terms=terms).passed:
                     return False
                 if has_cjk_typography_leak(cand_txt, source=src):
+                    return False
+                if has_spurious_cjk_punc_space(cand_txt):
                     return False
                 if has_hallucinated_english_tokens(cand_txt, source=src):
                     return False
@@ -2958,8 +2987,14 @@ def main() -> None:
                 if not det_ok:
                     return False
                 if fact_client is not None:
-                    fa = audit_candidate_fidelity(src, cand_txt, fact_client, strict_high_risk=True)
-                    return bool(fa.audited and fa.factual_ok)
+                    fa = audit_candidate_fidelity(
+                        src,
+                        cand_txt,
+                        fact_client,
+                        strict_high_risk=True,
+                        two_stage_verify=(require_clean and args.mode == "deep"),
+                    )
+                    return bool(fa.audited and (fa.fully_clean if require_clean else fa.factual_ok))
                 return True
 
             if reason == "unwashed_api_winner":
@@ -3017,6 +3052,34 @@ def main() -> None:
                                 verified_seeds.append(cln)
                                 if len(verified_seeds) >= 2:
                                     break
+                elif reason == "syntax_repair":
+                    for _, ds_txt in ds_cands.get(idx, []):
+                        cln = _restore_abstract_prefix(src, normalize_cjk_punctuation(ds_txt))
+                        if cln not in verified_seeds and _is_clean_seed(cln, require_clean=True):
+                            verified_seeds.append(cln)
+                            if len(verified_seeds) >= 2:
+                                break
+                    if not verified_seeds:
+                        try:
+                            syn_prompt = (
+                                f"【学术汉语语病与表达修复】此前改写事实无误，但存在语病或口语化瑕疵：{issue_hint}\n"
+                                "请在严格忠于原文全部数据、限定词、概念边界与主客体关系的前提下，"
+                                "彻底消除缺主语/缺谓语残句、动宾搭配失当、句式杂糅或口语表达，以地道严谨的中文学术书面语重新表述本段，"
+                                "严禁加段首序号，严格逐字保留全部 ⟦...⟧ 占位符与规范全角标点。\n\n"
+                                f"【待修复段落】\n{masked_src}"
+                            )
+                            raw_syn = ds_client.chat(
+                                messages=[{"role": "system", "content": BASE_SYSTEM_PROMPT}, {"role": "user", "content": syn_prompt}],
+                                temperature=0.72,
+                                top_p=0.90,
+                                max_tokens=max(420, int(len(masked_src) * 2.3)),
+                            )
+                            rest_syn, intact_syn = restore_placeholders(_clean_llm_output(raw_syn), mp)
+                            rest_syn = _restore_abstract_prefix(src, normalize_cjk_punctuation(rest_syn))
+                            if intact_syn and _is_clean_seed(rest_syn, require_clean=True):
+                                verified_seeds.append(rest_syn)
+                        except Exception as exc:
+                            print(f"  [Phase 4b seed warn] #{idx+1:02d} syntax seed failed: {exc}", flush=True)
                 else:  # fact_repair
                     for _, ds_txt in ds_cands.get(idx, []):
                         cln = _restore_abstract_prefix(src, normalize_cjk_punctuation(ds_txt))
@@ -3075,7 +3138,7 @@ def main() -> None:
             ppl_max=float(cfg_thr.get("ppl_max", 180.0)),
         )
 
-        for (idx, reason, issue_hint, seed_hint, _), (_, _, src, verified_seeds) in zip(repair_queue, repair_inputs):
+        for (idx, reason, issue_hint, _seed_hint, _), (_, _, src, verified_seeds) in zip(repair_queue, repair_inputs):
             it = body_items[idx]
             orig_p, orig_w_p, orig_joint, orig_cv, orig_ppl = orig_meta[idx]
             p_prev = results[idx - 1]["output"] if idx > 0 else ""
@@ -3357,6 +3420,7 @@ def main() -> None:
                             terms=terms,
                             round_idx=round_idx,
                             use_fact_critic=use_llm_fact_critic,
+                            fact_client=fact_client,
                         )
                     cand_map = _wash_flagged_with_local_v5(
                         flagged_indices=target_indices,
@@ -3378,13 +3442,14 @@ def main() -> None:
                         results=cur_results,
                         cand_map=cand_map,
                         proxy_path=proxy_path,
-                        ds_client=ds_client,
+                        ds_client=fact_client,
                         terms=terms,
                         preset=preset,
                         use_fact_critic=use_llm_fact_critic,
                         engine_mode=args.engine,
                         round_idx=round_idx,
                         cfg_thresholds=cfg_thr,
+                        mode=args.mode,
                     )
 
                 ref_out = run_zhuque_closed_loop_refinement(

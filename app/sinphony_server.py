@@ -773,11 +773,23 @@ class SinphonyApp:
                 "未检测到本地 V5 检测裁判模型（checkpoints/vip_proxy_qwen05b_v5_clean/best）。"
                 "请先从 GitHub Release 下载权重并运行 `python scripts/install_models.py`。"
             )
-        if engine in ("cascade", "local") and not (models["lora_ready"] or models["gguf_ready"]):
-            raise RuntimeError(
-                "未检测到本地 Qwen3-4B V5 洗指纹权重（checkpoints/dpo_qwen3_4b_v5_clean/final_lora 或 GGUF）。"
-                "请先运行 `python scripts/install_models.py`，或临时切换为 `api` 引擎。"
-            )
+        llama_ready = bool(models["gguf_ready"] and models["llama_server_ready"])
+        if engine in ("cascade", "local"):
+            if local_backend == "llama_cpp" and not llama_ready:
+                raise RuntimeError(
+                    "所选后端为 `llama_cpp`，但本地未同时检测到 GGUF 权重与 `llama-server` 可执行文件。"
+                    "请先运行 `python scripts/export_v5_gguf.py` 并配置 `.cache/llama_cpp`，或将后端切换为 `auto` / `transformers`。"
+                )
+            if local_backend == "transformers" and not models["lora_ready"]:
+                raise RuntimeError(
+                    "所选后端为 `transformers`，但未检测到本地 Qwen3-4B V5 LoRA 权重（checkpoints/dpo_qwen3_4b_v5_clean/final_lora）。"
+                    "请先运行 `python scripts/install_models.py`，或切换为 `llama_cpp` / `api`。"
+                )
+            if not (models["lora_ready"] or llama_ready):
+                raise RuntimeError(
+                    "未检测到可用的本地 Qwen3-4B V5 洗指纹权重（需要 checkpoints/dpo_qwen3_4b_v5_clean/final_lora，或同时具备 GGUF 与 llama-server）。"
+                    "请先运行 `python scripts/install_models.py`，或临时切换为 `api` 引擎。"
+                )
 
         keys = get_api_key_status(env_path=self.env_path)
         if engine in ("cascade", "api") and not keys["deepseek_configured"]:

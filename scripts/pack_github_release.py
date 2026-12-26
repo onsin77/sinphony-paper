@@ -1,11 +1,11 @@
 """Sinphony Paper — GitHub Release Packager & Privacy/Secret Gate.
 
 Builds clean, ready-to-publish GitHub Release artifacts in `dist/github_release/`:
-1. `sinphony-paper-v1.6-source.zip`          — Clean repository source bundle (0 secrets, 0 personal paths, POSIX +x bits preserved)
-2. `sinphony-paper-v1.6-lora-v64-ckpt50.zip` — Local Qwen3-4B V6.4-ckpt50 de-fingerprinting LoRA (~59 MB)
-3. `sinphony-paper-v1.6-proxy-v6.zip`        — Local V6 cross-discipline Zhuque-distilled proxy detector (~930 MB)
-4. `SHA256SUMS.txt`                          — SHA-256 checksums for every zip asset
-5. `RELEASE_NOTES.md`                        — Ready-to-paste GitHub Release markdown notes
+1. `sinphony-paper-v1.6.2-source.zip`          — Clean repository source bundle (0 secrets, 0 personal paths, POSIX +x bits preserved)
+2. `sinphony-paper-v1.6.2-lora-v5-clean.zip`   — Production default local Qwen3-4B V5 Clean de-fingerprinting LoRA (~51.5 MB)
+3. `sinphony-paper-v1.6.2-proxy-v5-clean.zip`  — Production default local V5 Clean proxy detector (~944 MB)
+4. `SHA256SUMS.txt`                            — SHA-256 checksums for every zip asset
+5. `RELEASE_NOTES.md`                          — Ready-to-paste GitHub Release markdown notes
 """
 
 from __future__ import annotations
@@ -156,16 +156,16 @@ def write_release_notes(out_dir: Path, checksums: list[tuple[str, str, float]]) 
     rows = "\n".join(
         f"| `{fname}` | {size_mb:.1f} MB | `{digest[:16]}...` |" for fname, digest, size_mb in checksums
     )
-    notes = rf"""# 🌸 Sinphony Paper {FULL_VERSION} — V5 Clean Default + v6.6.0 CoT Fact Guard, Issues #1/#2 Fixes & Fail-Closed Release
+    notes = rf"""# 🌸 Sinphony Paper {FULL_VERSION} — V5 Clean Default + v6.7.1 Two-Stage Fact/Syntax Guard, Issues #1/#2 Fixes & Fail-Closed Release
 
 **Sinphony Paper** 是一款面向中文学术论文的可追溯降 AIGC、事实核查与腾讯朱雀闭环审核工作台，内置**简洁粉色系本地 Web 可视化界面**，用户在本地填写自己的 **DeepSeek** 与 **腾讯朱雀** API Key 即可开箱使用。
 
 ## 本次发布亮点（{FULL_VERSION}，严格恪守 Fail-Closed 晋级治理）
 
 - **默认生产权重严格维持 `V5 Clean`（`HOLD_DEFAULT_V5`）**：
-  - 本版本继续严格执行 Fail-Closed 晋级门禁，开源 Release **仅分发并默认启用经认证的 `V5 Clean` 权重**（实验候选 `V6.5` / `V6.6` 仅作本地研发对照，在通过完整 Gate 1–Gate 8 产出单一 `verdict=PROMOTE_ELIGIBLE` 前绝不切换默认）。
-- **`v6.5.0` / `v6.6.0` 全链路学术保真与吞吐升级（对 V5 生产默认直接生效）**：
-  - **100% 通用 CoT-before-Verdict 事实守卫（`src/fact_guard.py`）**：差异先行核查显著提升 `deepseek-chat` 对细粒度事实/限定词/语法错误的召回率，将默认 `V5` 在生产 `cascade+fc` 下的异构独立 `deepseek-reasoner` 事实准确率由 `54.7%` 提升至 `77.4%`（`+22.7pp`）；
+  - 本版本继续严格执行 Fail-Closed 晋级门禁，开源 Release **仅分发并默认启用经认证的 `V5 Clean` 权重**（实验候选 `V6.5` / `V6.6` / `V7` 仅作本地研发对照，在通过完整 Gate 1–Gate 8 产出单一 `verdict=PROMOTE_ELIGIBLE` 前绝不切换默认）。
+- **`v6.7.1` 全链路学术保真与吞吐升级（对 V5 生产默认直接生效）**：
+  - **100% 通用两阶段 CoT-before-Verdict 事实与语法守卫（`src/fact_guard.py`）+ Phase 4b `syntax_repair`**：差异先行核查叠加 `deep` 模式细粒度复核与统计显著性词锁，将默认 `V5` 在生产 `cascade+fc` 下的异构独立 `deepseek-reasoner` 事实准确率由 `54.7%` 提升至 `87.7%`（`+33.0pp`）；
   - **确定性结巴词/杂糅病句门禁（`src/auto_deaigc_engine.py`）+ 英文首次全称保护（`src/fact_guard.py`）+ 公式编号锁（`EQ_REF`）**：全链路硬拦截叠词重复、残句、英文术语全称截断与公式编号遗漏；
   - **批次内 `/tokenize` Prompt 缓存 + 紧致/多样双温洗指纹**：零画质折损优化并发洗指纹吞吐。
 - **GitHub Issues #1 & #2 真实部署问题全量闭环修复**：

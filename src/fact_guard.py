@@ -40,10 +40,76 @@ _PARTIAL_SCOPE_MARKERS = (
 _ABS_NEG_FLIPS = ("不依赖", "并不依赖", "无需依赖", "毫不依赖", "完全不", "彻底不", "绝不", "绝非")
 
 _STAT_NEG_CUES = ("没有显著差异", "无显著差异", "不显著", "不再具有统计意义", "尚不足以", "不能直接外推", "尚不清楚")
-_POS_STAT_SIG_RE = re.compile(
-    r"(?<!没有)(?<!并不)(?<!未见)(?<!并非)(?<![不无非未没])(?:显著(?:高于|低于|正相关|负相关|相关|影响|提升|降低|改善|下降|上升|促进|抑制|差异)|具有统计学意义)"
+_POS_STAT_SIG_CORE_RE = re.compile(
+    r"(?:显著(?:高于|低于|正相关|负相关|相关|影响|提升|降低|改善|下降|上升|促进|抑制|差异)|具有统计学意义)"
 )
+_POS_STAT_NEG_SUFFIXES = (
+    "没有存在",
+    "未表现出",
+    "不存在",
+    "不具备",
+    "不具有",
+    "未呈现",
+    "未达到",
+    "未体现",
+    "未产生",
+    "没有产生",
+    "未带来",
+    "没有带来",
+    "不会产生",
+    "不能产生",
+    "无法产生",
+    "难以产生",
+    "并未",
+    "未能",
+    "难以",
+    "无法",
+    "不能",
+    "不会",
+    "不易",
+    "很难",
+    "缺乏",
+    "尚未",
+    "尚无",
+    "没有",
+    "并不",
+    "并非",
+    "未见",
+    "未达",
+    "不呈",
+    "不显",
+    "不",
+    "无",
+    "非",
+    "未",
+    "没",
+)
+_POS_STAT_BRIDGE_VERBS = ("产生", "带来", "造成", "引发", "形成", "呈现", "表现出", "达到")
+_POS_STAT_CLAUSE_BOUND_RE = re.compile(r"[，。；！？、,.;!?\n]")
 _POS_STAT_SIG_KEEP_CUES = ("显著", "统计学意义", "统计学差异", "统计意义")
+
+
+def _has_positive_stat_sig_claim(text: str) -> bool:
+    """Return True iff `text` contains an unnegated positive statistical-significance claim."""
+    s = text or ""
+    for m in _POS_STAT_SIG_CORE_RE.finditer(s):
+        pre = s[: m.start()]
+        parts = _POS_STAT_CLAUSE_BOUND_RE.split(pre)
+        clause_pre = (parts[-1] if parts else pre).strip()
+        if clause_pre.endswith(_POS_STAT_NEG_SUFFIXES):
+            continue
+        # Also catch negated light verbs directly before the claim (e.g., "未能产生显著影响", "无法带来显著提升")
+        neg_bridged = False
+        for bv in _POS_STAT_BRIDGE_VERBS:
+            if clause_pre.endswith(bv):
+                before_bv = clause_pre[: -len(bv)].rstrip("地得")
+                if before_bv.endswith(_POS_STAT_NEG_SUFFIXES):
+                    neg_bridged = True
+                break
+        if neg_bridged:
+            continue
+        return True
+    return False
 _NEG_TOKENS = ("不", "无", "没", "非", "未", "尚", "难", "不足", "有限", "欠缺", "缺乏")
 
 _ACRO_RE = re.compile(r"(?<![A-Za-z])[A-Z][A-Z0-9]{2,9}(?![A-Za-z])")
@@ -138,7 +204,7 @@ def check_polarity_preservation(source: str, candidate: str) -> tuple[bool, list
                 break
 
     # 3. Positive statistical significance qualifier dropped (e.g. "显著低于" -> "低于", "显著影响" -> "影响")
-    if _POS_STAT_SIG_RE.search(source) and not any(m in candidate for m in _POS_STAT_SIG_KEEP_CUES):
+    if _has_positive_stat_sig_claim(source) and not any(m in candidate for m in _POS_STAT_SIG_KEEP_CUES):
         reasons.append("polarity_stat_sig_dropped")
 
     return len(reasons) == 0, reasons

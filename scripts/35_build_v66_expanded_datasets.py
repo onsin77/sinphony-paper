@@ -278,7 +278,7 @@ def extract_clean_non_cs_chunks(pdf_path: Path) -> list[str]:
 
             cur_buf = ""
             prev_y1: float | None = None
-            for x0, y0, x1, y1, ltxt in visual_lines:
+            for x0, y0, _x1, y1, ltxt in visual_lines:
                 if page_idx >= 1 and _REF_STOP_RE.match(ltxt) and len(ltxt) <= 35:
                     in_refs = True
                     break
@@ -378,7 +378,6 @@ def stage_extract_new_non_cs(out_dir: Path = V66_DIR) -> list[dict[str, Any]]:
     manifest = json.loads((V6_DIR / "split_manifest.json").read_text(encoding="utf-8"))
     blind_hashes = set(manifest["sealed_blind_para_hashes"])
     val_hashes = set(manifest["sealed_val_para_hashes"])
-    ev30 = _load_eval30_module()
     blind_docs = _read_jsonl(V6_DIR / "v6_blind_test_docs.jsonl")
     val_rows = _read_jsonl(V6_DIR / "v6_val_human.jsonl")
 

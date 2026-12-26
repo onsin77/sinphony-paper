@@ -148,7 +148,7 @@ def convert_pdf_to_docx(pdf_path: Path, out_docx: Path) -> dict[str, int]:
 
     for rel_idx, lines in enumerate(pages_lines):
         pno = start_page + rel_idx
-        for y0, x0, sz, fl, txt in lines:
+        for _y0, x0, sz, _fl, txt in lines:
             if pno == start_page and sz >= 15.0 and len(items) <= 2:
                 flush()
                 items.append(("Title", txt))
