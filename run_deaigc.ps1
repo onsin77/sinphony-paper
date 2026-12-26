@@ -26,9 +26,9 @@ if ([string]::IsNullOrWhiteSpace($OutputDocx)) {
     $OutputDocx = Join-Path $OutDir "${Base}_Sinphony_${Mode}.docx"
 }
 
-Write-Host "[Sinphony Paper v1.6.1] Input : $InputDocx" -ForegroundColor Magenta
-Write-Host "[Sinphony Paper v1.6.1] Output: $OutputDocx"
-Write-Host "[Sinphony Paper v1.6.1] Mode  : $Mode | Engine: $Engine | Backend: $LocalBackend | Zhuque: $ZhuqueEval (target<=${ZhuqueTargetPct}%, maxRounds=$ZhuqueMaxRounds) | FactCheck: $(-not $NoFactCheck)"
+Write-Host "[Sinphony Paper v1.6.2] Input : $InputDocx" -ForegroundColor Magenta
+Write-Host "[Sinphony Paper v1.6.2] Output: $OutputDocx"
+Write-Host "[Sinphony Paper v1.6.2] Mode  : $Mode | Engine: $Engine | Backend: $LocalBackend | Zhuque: $ZhuqueEval (target<=${ZhuqueTargetPct}%, maxRounds=$ZhuqueMaxRounds) | FactCheck: $(-not $NoFactCheck)"
 
 $ExtraArgs = @(
     "--local-backend", $LocalBackend,
@@ -44,4 +44,4 @@ if ($Resume) { $ExtraArgs += "--resume" }
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
-Write-Host "[Sinphony Paper v1.6.1] Done! Open *_diff_report.html to inspect paragraph diffs & Tencent Zhuque closed-loop results." -ForegroundColor Green
+Write-Host "[Sinphony Paper v1.6.2] Done! Open *_diff_report.html to inspect paragraph diffs & Tencent Zhuque closed-loop results." -ForegroundColor Green

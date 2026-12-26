@@ -1,5 +1,7 @@
 # Sinphony Paper V6.1 深度改写治本训练计划（方案二）
 
+> ⚠️ **历史文档提示（Superseded）**：本计划文档记录早期 `V6.1` 方案，已被后续 [V6_5_VERIFICATION_REPORT.md](V6_5_VERIFICATION_REPORT.md) 与 [V6_6_VERIFICATION_REPORT.md](V6_6_VERIFICATION_REPORT.md) 取代。当前生产默认权重严格维持 **`V5 Clean`（`HOLD_DEFAULT_V5`）**。
+>
 > 目标：在完整保留 V6 跨学科高保真（BGE ≥ 0.96+）、零排版泄露与更准的 **V6 Calibrated Proxy**（Brier 误差 -17%）基础上，彻底根治 V6 生成器“改写偏保守”的短板，在 **9 篇封印跨学科盲测集**上实现官方腾讯朱雀 AIGC 率与保真度**双维度全面反超 V5**。  
 > 硬件与预算：RTX 5070 Laptop 8GB VRAM，全流程约 **45–55 分钟**；DeepSeek 约 **80–100 万 tokens（~¥1.5）**；官方腾讯朱雀仅需 **~4.4 万 tokens**（复用 V6 Calibrated Proxy + 命中 9 篇 `ai_input` / `arm_v5` 本地缓存，50 万免费额度跑完仍余 **≥ 20 万**）。
 

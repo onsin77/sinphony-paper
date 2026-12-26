@@ -1,5 +1,7 @@
 # Sinphony Paper V6 训练与独立跨学科盲测方案（方案 C · 满血全量版）
 
+> ⚠️ **历史文档提示（Superseded）**：本计划文档记录早期 `V6.0` 方案，已被后续 [V6_5_VERIFICATION_REPORT.md](V6_5_VERIFICATION_REPORT.md) 与 [V6_6_VERIFICATION_REPORT.md](V6_6_VERIFICATION_REPORT.md) 取代。当前生产默认权重严格维持 **`V5 Clean`（`HOLD_DEFAULT_V5`）**。
+>
 > 版本规划：V6（跨学科纯正学术正文 + 根治 R-15 同源循环验证与数据泄漏）  
 > 目标硬件：NVIDIA RTX 5070 Laptop 8GB VRAM（全流程 4-bit QLoRA / LoRA，不覆盖现有 V5 权重）  
 > 语料来源：48 篇独立、去重、质量门禁通过且无现代大模型污染的 2017–2023 真实人类中文学术论文（自动剔除 1 篇全角编码损坏文档 `test_cjc_cnn.docx`）+ 10 篇经典英文 AI 论文术语词表补充（新增 24 项高置信模型/基准缩写，保留连字符型号由 `ID` 规则自动锁定）

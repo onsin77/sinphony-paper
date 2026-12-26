@@ -4372,9 +4372,9 @@ def test_v16_v64_ckpt50_defaults_fallback_and_dual_gate8(tmp_path: Path, monkeyp
     ).passed
 
     # 5. Version badge consistency across README_RELEASE.md, index.html, and pyproject.toml
-    assert "v1.6.1" in (PROJECT_ROOT / "README_RELEASE.md").read_text(encoding="utf-8")
-    assert ">v1.6.1<" in (PROJECT_ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
-    assert 'version = "1.6.1"' in (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert "v1.6.2" in (PROJECT_ROOT / "README_RELEASE.md").read_text(encoding="utf-8")
+    assert ">v1.6.2<" in (PROJECT_ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'version = "1.6.2"' in (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
     # 6. Dual-mode Gate 8 policy verification (online_strict vs local_relative)
     ev_p = PROJECT_ROOT / "scripts" / "30_eval_v6_blind_benchmark.py"
@@ -4725,6 +4725,23 @@ def test_github_issues_1_and_2_fixes(tmp_path: Path, monkeypatch) -> None:
         ]
     )
     assert tok_calls == 1, f"Expected cached /tokenize call count 1, got {tok_calls}"
+
+    # 5. V6.6 dataset builder watermark strip & bidirectional EN / CJK spacing gate
+    import importlib.util
+
+    b66_p = PROJECT_ROOT / "scripts" / "35_build_v66_expanded_datasets.py"
+    spec_66 = importlib.util.spec_from_file_location("build_v66_test", str(b66_p))
+    assert spec_66 is not None and spec_66.loader is not None
+    b66 = importlib.util.module_from_spec(spec_66)
+    spec_66.loader.exec_module(b66)
+
+    cleaned_wm = b66.clean_journal_text("以往研究把Acta Psychologica Sinica重评作为单一策略研究, 并且结果稳健。")
+    assert "Acta Psychologica" not in cleaned_wm and "，" in cleaned_wm
+    from src.auto_deaigc_engine import clean_cjk_punc_spacing, find_hallucinated_english_tokens, has_spurious_cjk_punc_space
+
+    assert clean_cjk_punc_spacing("样本占比⟦NUM_0⟧ ，显著高于对照组。") == "样本占比⟦NUM_0⟧，显著高于对照组。"
+    assert not has_spurious_cjk_punc_space(clean_cjk_punc_spacing("样本占比⟦NUM_0⟧ ，显著高于对照组。"))
+    assert find_hallucinated_english_tokens("本研究探讨互联网短视频商业模式。", "本研究探讨Internet short video商业模式。") == ["Internet", "short", "video"]
 
 
 

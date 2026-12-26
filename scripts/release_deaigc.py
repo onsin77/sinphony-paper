@@ -2144,7 +2144,7 @@ def infer_model_version(gguf_p: Path | None, lora_arg: str | None, eng: str) -> 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sinphony Paper v1.6.1 (V5 Clean Default + v6.4.3 Hardening + GGUF + Zhuque Closed-Loop) .docx/.pdf De-AIGC CLI")
+    parser = argparse.ArgumentParser(description="Sinphony Paper v1.6.2 (V5 Clean Default + v6.6.0 Hardening + GGUF + Zhuque Closed-Loop) .docx/.pdf De-AIGC CLI")
     parser.add_argument("--input", type=str, required=True, help="Input .docx or .pdf file path")
     parser.add_argument("--output", type=str, required=True, help="Output rewritten .docx file path")
     parser.add_argument("--report-prefix", type=str, default="", help="Output prefix for QA & HTML diff reports")
@@ -2266,9 +2266,9 @@ def main() -> None:
 
     model_version = infer_model_version(eff_gguf_path, args.local_lora, args.engine)
     release_version_tag = (
-        "v1.6.1-V5-zhuque-closed-loop"
+        "v1.6.2-V5-zhuque-closed-loop"
         if model_version == "v5"
-        else f"v1.6.1-{model_version.upper()}-zhuque-closed-loop"
+        else f"v1.6.2-{model_version.upper()}-zhuque-closed-loop"
     )
     pipeline_code_sha256 = compute_pipeline_code_sha256()
     input_sha256 = hashlib.sha256(in_path.read_bytes()).hexdigest() if in_path.is_file() else ""

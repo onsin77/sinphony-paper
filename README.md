@@ -1,8 +1,8 @@
 # 🌸 Sinphony Paper
 
-> **面向中文学术论文的可追溯降 AIGC、事实核查与腾讯朱雀闭环审核工作台（v1.6.1 · V5 Clean 默认 + v6.6.0 CoT 事实守卫/英文全称防截断/结巴病句门禁/缓存优先秒开 + GGUF 加速）**
+> **面向中文学术论文的可追溯降 AIGC、事实核查与腾讯朱雀闭环审核工作台（v1.6.2 · V5 Clean 默认 + v6.6.0 CoT 事实守卫/英文全称防截断/结巴病句门禁/缓存优先秒开 + GGUF 加速）**
 >
-> 集成 **DeepSeek 多源语义重构**、**本地 `Qwen3-4B V5` 净版洗指纹模型（支持 `llama.cpp` GGUF `Q8_0`/`Q6_K` 极速推理与 Transformers NF4 回退；亦提供显式 opt-in 实验候选 `V6.6` / `V6.5` + `V6 Proxy`）**、**风险分层 NLI 守卫 / 确定性结巴与病句门禁 / 英文首次全称保护 / 公式编号刚性锁（`EQ_REF`）/ 多重集刚性数据锁 / 通用 CoT-before-Verdict fail-closed 事实核查（可选 `deepseek-reasoner`）/ 零排版泄露门禁 / Word 文献交叉引用域原样保留** 与 **腾讯朱雀官方 API 闭环靶向再降**，自带开箱即用的**简洁粉色系本地网页界面**与逐段红绿 Diff 审核报告。
+> 集成 **DeepSeek 多源语义重构**、**本地 `Qwen3-4B V5` 净版洗指纹模型（生产默认，开源 Release 仅分发已认证 `V5 Clean` 权重，支持 `llama.cpp` GGUF `Q8_0`/`Q6_K` 极速推理与 Transformers NF4 回退；研发者另可在本地自训实验中显式指定未发布实验权重）**、**风险分层 NLI 守卫 / 确定性结巴与病句门禁 / 英文首次全称保护 / 公式编号刚性锁（`EQ_REF`）/ 多重集刚性数据锁 / 通用 CoT-before-Verdict fail-closed 事实核查（可选 `deepseek-reasoner`）/ 零排版泄露门禁 / Word 文献交叉引用域原样保留** 与 **腾讯朱雀官方 API 闭环靶向再降**，自带开箱即用的**简洁粉色系本地网页界面**与逐段红绿 Diff 审核报告。
 >
 > > ⚠️ **透明定位说明**：第三方 AIGC 检测平台均属持续演化的黑盒算法，任何工具都不应承诺“包过”或替代作者人工终审。本工作台定位于**可追溯、重保真、可核验的中文学术写作去模板化与审核辅助工具**；所有实测数据均标注对应版本、样本范围与核验口径，绝不混版包装。
 
@@ -115,19 +115,19 @@ git clone https://github.com/Onsin77/sinphony-paper.git D:\sinphony-paper
 
 ### 第 4 步：下载并安装 Sinphony V5 核心模型权重（生产默认，约 1 GB）
 
-因为模型权重超过 Git 单文件 100 MB 限制，已托管在 GitHub Releases 页面中（共 2 个压缩包，**必须安装，否则无法运行降 AI**；按 Fail-Closed 晋级门禁，`v1.6.1` 生产默认权重严格维持 **`V5 Clean`**）：
+因为模型权重超过 Git 单文件 100 MB 限制，已托管在 GitHub Releases 页面中（共 2 个压缩包，**必须安装，否则无法运行降 AI**；按 Fail-Closed 晋级门禁，`v1.6.2` 生产默认与开源 Release 分发权重严格维持 **`V5 Clean`**）：
 
 | 文件名 | 大小 | 作用 |
 |---|---:|---|
-| `sinphony-paper-v1.6.1-lora-v5-clean.zip`（兼容旧版 `v1.5-lora-v5-clean.zip`） | ~51.5 MB | 本地 `Qwen3-4B V5` 净版洗指纹模型权重（生产默认） |
-| `sinphony-paper-v1.6.1-proxy-v5-clean.zip`（兼容旧版 `v1.5-proxy-v5-clean.zip`） | ~944 MB | 本地 `V5` 双对齐 AIGC 检测裁判权重（生产默认） |
+| `sinphony-paper-v1.6.2-lora-v5-clean.zip`（兼容旧版 `v1.6.1` / `v1.5` V5 包） | ~51.5 MB | 本地 `Qwen3-4B V5` 净版洗指纹模型权重（生产默认） |
+| `sinphony-paper-v1.6.2-proxy-v5-clean.zip`（兼容旧版 `v1.6.1` / `v1.5` V5 包） | ~944 MB | 本地 `V5` 双对齐 AIGC 检测裁判权重（生产默认） |
 | `SHA256SUMS.txt` | <1 KB | **强制校验**文件完整性的 SHA-256 指纹清单 |
 
 任选下面**一种方式**安装：
 
 **方式 A：一条命令自动在线下载 + 校验 + 解压（网络畅通首选）**
 ```powershell
-.\.venv\Scripts\python.exe scripts\install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.1
+.\.venv\Scripts\python.exe scripts\install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.2
 ```
 
 **方式 B：手动浏览器下载后本地安装（适合命令行下载慢 / 用浏览器加速器的用户）**
@@ -174,7 +174,7 @@ git clone https://github.com/Onsin77/sinphony-paper.git D:\sinphony-paper
    ```powershell
    .\launch_sinphony.ps1
    ```
-3. 看到终端提示 `🌸 Sinphony Paper (v1.6.1) is running at http://127.0.0.1:7860` 后，浏览器会自动打开粉色系工作台（若未自动弹出，手动在浏览器地址栏输入 `http://127.0.0.1:7860` 即可）。
+3. 看到终端提示 `🌸 Sinphony Paper (v1.6.2) is running at http://127.0.0.1:7860` 后，浏览器会自动打开粉色系工作台（若未自动弹出，手动在浏览器地址栏输入 `http://127.0.0.1:7860` 即可）。
 4. **填入你的 API Key**：
    - 点击网页右上角的 **「⚙ API 密钥配置」** 按钮；
    - 分别粘贴您的 **DeepSeek API Key** 和 **腾讯朱雀 API Key**；
@@ -197,10 +197,10 @@ cd sinphony-paper
 # 2. 创建 Python 3.12 虚拟环境并安装 CUDA 12.8 依赖（推荐先安装 uv: curl -LsSf https://astral.sh/uv/install.sh | sh）
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python torch torchvision --index-url https://download.pytorch.org/whl/cu128
-uv pip install --python .venv/bin/python -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu128
+uv pip install --python .venv/bin/python -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
 
-# 3. 下载并校验安装生产默认 V5 Clean 模型权重（兼容旧版 v1.5 权重）
-.venv/bin/python scripts/install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.1
+# 3. 下载并校验安装生产默认 V5 Clean 模型权重（兼容旧版 v1.6.1 / v1.5 权重）
+.venv/bin/python scripts/install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.2
 
 # 4. 启动可视化界面（国内环境可加 HF_ENDPOINT=https://hf-mirror.com）
 HF_ENDPOINT=https://hf-mirror.com ./launch_sinphony.sh
@@ -213,7 +213,7 @@ cd sinphony-paper
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python torch torchvision transformers accelerate peft trl datasets \
   huggingface_hub sentence-transformers safetensors pymupdf python-docx pyyaml numpy scipy scikit-learn
-.venv/bin/python scripts/install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.1
+.venv/bin/python scripts/install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.2
 HF_ENDPOINT=https://hf-mirror.com ./launch_sinphony.sh
 ```
 
@@ -314,11 +314,11 @@ $env:HF_ENDPOINT = "https://hf-mirror.com"
 
 ## 六、核心特性与实测基准
 
-### 五重可追溯保真架构（v1.6.1 · V5 Clean 默认 + v6.5.0 全链路加固）
+### 五重可追溯保真架构（v1.6.2 · V5 Clean 默认 + v6.6.0 全链路加固）
 
 1. **零标点/排版作弊与结巴/病句硬门禁（Anti-Reward-Hacking）**：全链路强制中文全角排版规范化，硬门禁拦截半角标点、英中逗号混用、未闭合中文引号/括号、残留 HTML/尖括号标签、新增幻觉英文缩写、标点多余空格、连续短语复读、**本地 4B 词结巴/杂糅病句**、一逗到底超长句与幻觉标题编号；
-2. **`Counter` 多重集刚性数据锁 + 公式编号保护（`EQ_REF`）+ 实体—数值邻域绑定 + Word 域完整性保护**：`PlaceholderGuard` 对数值、年份、统计量、公式、缩写词及 **公式/方程编号引用（如 `公式(4)`、`式（1）和（2）`）** 执行多重集精确保护并结合**数值—实体邻域绑定**校验；DOCX 回写自动跳过脚注、批注、修订、超链接、含行内局部样式与跨段域，对正文中的非歧义 **Word 实时文献交叉引用域（`REF _Ref...`）** 原样保留并在回写后执行 XML 完整性回滚守卫；
-3. **多源重构 + 本地 `Qwen3-4B V5` 洗指纹（`llama.cpp` GGUF `Q8_0`/`Q6_K` 极速加速 + 缓存优先秒开）**：生产默认严格维持 **`V5 Clean`**（`HOLD_DEFAULT_V5`），同时保留实验候选 `V6.5` / `V6.4-ckpt50` + `V6 Proxy` 供显式命令行试用；Phase 3 采用紧致+多样双温洗指纹与零折损逐段实时进度反馈；全部 HuggingFace 本地权重与裁判模型采用 **缓存优先 `local_files_only=True` 秒加载 + `hf-mirror.com` 自动回退**，彻底消除大陆网络下已缓存模型启动超时卡死；
+2. **`Counter` 多重集刚性数据锁 + 公式编号保护（`EQ_REF`）+ 英文首次全称保护 + Word 域完整性保护**：`PlaceholderGuard` 对数值、年份、统计量、公式、缩写词及 **公式/方程编号引用（如 `公式(4)`、`式（1）和（2）`）** 执行多重集精确保护并结合**数值—实体邻域绑定**与**首次双语全称防截断**校验；DOCX 回写自动跳过脚注、批注、修订、超链接、含行内局部样式与跨段域，对正文中的非歧义 **Word 实时文献交叉引用域（`REF _Ref...`）** 原样保留并在回写后执行 XML 完整性回滚守卫；
+3. **多源重构 + 本地 `Qwen3-4B V5` 洗指纹（`llama.cpp` GGUF `Q8_0`/`Q6_K` 极速加速 + 缓存优先秒开）**：生产默认与开源 Release 分发权重严格维持 **`V5 Clean`**（`HOLD_DEFAULT_V5`；`V6.5` / `V6.6` 仅作本地自训实验对照，不随 Release 分发）；Phase 3 采用紧致+多样双温洗指纹、批次 `/tokenize` 缓存与零折损逐段实时进度反馈；全部 HuggingFace 本地权重与裁判模型采用 **缓存优先 `local_files_only=True` 秒加载 + `hf-mirror.com` 自动回退**，彻底消除大陆网络下已缓存模型启动超时卡死；
 4. **风险分层 NLI 守卫 + 通用 CoT-before-Verdict fail-closed 只读事实核查（可选 `deepseek-reasoner`）**：按原稿 AI 风险自动分层限制双向 NLI 矛盾上限（低风险 `≤0.06` / 中风险 `≤0.10` / 高风险 `≤0.14` 本地或 `≤0.20` 在线核查）并叠加平滑排序惩罚；`src/fact_guard.py` 采用 100% 通用 CoT-before-Verdict 差异先行核查，同时支持 `cascade`、`api` 与 `local` 引擎（默认 `deepseek-chat`，可传 `--fact-critic-model deepseek-reasoner` 启用推理模型精审；传 `--no-fact-check` 严格保持 100% 离线零外发）；
 5. **腾讯朱雀官方 API 闭环靶向再降 + 异构独立 Gate 8 治理**：整篇合并检测（`is_merge=true`）若高于目标阈值（默认 `30%`），自动解析 `segment_labels` 标红窗口并映射回段落精准返工；研发评测严格执行异构独立 `deepseek-reasoner` Gate 8（拒绝同裁判循环自洽）与 `pack_github_release.py` Fail-Closed 晋级门禁。
 
@@ -352,9 +352,9 @@ $env:HF_ENDPOINT = "https://hf-mirror.com"
 #### 2. `v6.6.0`（61 篇 `V6.6` 首破 `9/9` 朱雀 `0.00%`）与 `v6.5.0` / `v6.4.3` 生产默认 `cascade+fc` 盲测对照（`HOLD_DEFAULT_V5`）
 
 > 详细报告：[docs/V6_6_VERIFICATION_REPORT.md](docs/V6_6_VERIFICATION_REPORT.md)、[docs/V6_5_VERIFICATION_REPORT.md](docs/V6_5_VERIFICATION_REPORT.md)、[docs/V6_4_3_VERIFICATION_REPORT.md](docs/V6_4_3_VERIFICATION_REPORT.md)；脱敏汇总：[docs/benchmarks/v66_cascade_unified_fair_ab_summary.json](docs/benchmarks/v66_cascade_unified_fair_ab_summary.json)、[docs/benchmarks/v65_cascade_zq_unified_fair_ab_summary.json](docs/benchmarks/v65_cascade_zq_unified_fair_ab_summary.json)。  
-> 全部对比臂均由完全冻结的异构独立 `deepseek-reasoner`（4096 tok、独立提示词与独立缓存，100% 覆盖）完成无循环事实审计；引入 28 篇 2018–2022 年顶刊非 CS 语料（61 篇零泄漏）的 **`V6.6`** 在默认 `cascade+fc` 下首次实现 **官方腾讯朱雀 `9/9` 全部 `0.00%`（软置信度 `0.0495`）并通过 `9/10` 门禁（Gate 1–7 全通）**，因异构 `deepseek-reasoner` Gate 8（`78.8%`）仍低于 `97%` 硬阈值，严格保持 **`HOLD_DEFAULT_V5`**。
+> **透明归因与权衡说明**：全部对比臂均由完全冻结的异构独立 `deepseek-reasoner`（4096 tok、独立提示词与独立缓存，100% 覆盖）完成无循环事实审计。**① 权衡披露**：`V6.6`（`v6.6.0`）在生产默认 `cascade+fc` 下实现官方腾讯朱雀 **`9/9` 全部 `0.00%`**（软置信度 `0.0495`、`9/10` 门禁通过）并覆盖 `85` 段，但相比 `V6.5`（`v6.5.0` 跨管线参考：`2.27%`、`7/9`、`73` 段、`86.3%` 事实率），其独立事实率回退了 `-7.5pp`（`78.8%` vs `86.3%`），属抗检测强度与事实精细度之间的权衡，并非全维度 Pareto 改进；**② 消融边界**：`v66_cascade` 2 臂未单独跑 `V5+V6P` 消融（`V5` 用 V5 Proxy、`V6.6` 用 V6 Proxy），规划在下一轮同管线评测中补齐 `V5+V6P` 消融臂；因 Gate 8 仍低于 `97%` 硬阈值，严格保持 **`HOLD_DEFAULT_V5`**。
 
-| 指标（生产默认 `--engine cascade --mode deep --with-fact-check`） | `v6.4.3` V5（旧基线） | `v6.6.0` V5（生产默认） | `v6.5.0` V6.5（33 篇） | **`v6.6.0` V6.6（61 篇新候选）** |
+| 指标（生产默认 `--engine cascade --mode deep --with-fact-check`） | `v6.4.3` V5（旧基线，跨管线参考） | `v6.6.0` V5（生产默认，同管线） | `v6.5.0` V6.5（33 篇，跨管线参考） | **`v6.6.0` V6.6（61 篇本地实验，同管线）** |
 |---|---:|---:|---:|---:|
 | **官方腾讯朱雀 AI 均值 / `0.00%` 篇数（AI 原稿 `28.25%`）** | 未缓存 | `4.30%` / `6/9`（conf `0.1078`） | `2.27%` / `7/9`（conf `0.0962`） | **`0.00%` / `9/9`**（conf **`0.0495`**, **Gate 1–2 PASS**） |
 | **异构独立 `deepseek-reasoner` `factual_ok`** | 41/75 (`54.7%`) | 48/62 (`77.4%`) | **63/73 (`86.3%`)** | 67/85 (`78.8%`) |
@@ -435,7 +435,7 @@ sinphony-paper/
 │   ├── metrics.py                # 本地代理裁判（默认 V5 / 实验 V6）+ 句对齐滑窗 BGE / 双向 NLI / 保守 min 窗口 PPL
 │   └── runtime.py                # 本地隔离缓存与显存环境配置
 ├── scripts/
-│   ├── release_deaigc.py         # Sinphony Paper v1.6.1 主降 AI、风险分层 NLI 守卫、DOCX 域保护与朱雀闭环引擎（默认 V5 Clean）
+│   ├── release_deaigc.py         # Sinphony Paper v1.6.2 主降 AI、风险分层 NLI 守卫、DOCX 域保护与朱雀闭环引擎（默认 V5 Clean）
 │   ├── export_v5_gguf.py         # 带指纹清单与原子写入的 BF16 无损融合 + Q8_0 / Q6_K GGUF 导出器（默认 V5 Clean）
 │   ├── pdf_to_clean_docx.py      # 中文学术 PDF -> Word 骨架还原器
 │   ├── install_models.py         # GitHub Release 模型权重下载、SHA-256 校验与 safetensors 完整性检查器

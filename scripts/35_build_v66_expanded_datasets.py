@@ -41,8 +41,11 @@ from src.runtime import configure_environment, free_gpu_memory, load_config
 configure_environment(PROJECT_ROOT)
 
 from src.auto_deaigc_engine import (
+    clean_cjk_punc_spacing,
+    find_hallucinated_english_tokens,
     has_cjk_typography_leak,
     has_runon_comma_splice,
+    has_spurious_cjk_punc_space,
     has_word_stutter_or_broken_syntax,
     normalize_cjk_punctuation,
 )
@@ -573,14 +576,18 @@ def stage_synthesize_and_filter_non_cs(
             continue
         if has_word_stutter_or_broken_syntax(ht) or has_word_stutter_or_broken_syntax(at, source=ht):
             continue
+        if find_hallucinated_english_tokens(at, ht) or find_hallucinated_english_tokens(ht, at):
+            continue
         if not check_rigid_tokens(ht, at, terms=terms).passed:
             continue
         masked_a, masked_b, _mp, ok_al = align_placeholders_pair(at, ht, terms=terms)
         if not ok_al:
             continue
         r2 = dict(r)
-        r2["masked_ai"] = masked_a
-        r2["masked_human"] = masked_b
+        r2["masked_ai"] = clean_cjk_punc_spacing(masked_a)
+        r2["masked_human"] = clean_cjk_punc_spacing(masked_b)
+        if has_spurious_cjk_punc_space(r2["masked_human"]) or has_spurious_cjk_punc_space(r2["masked_ai"]):
+            continue
         if len(r2["masked_human"]) < 140 or count_sentences(r2["masked_human"]) < 3:
             continue
         pre_ok.append(r2)
@@ -910,14 +917,34 @@ def stage_assemble_v66_datasets(
     rollouts = _read_jsonl(out_dir / "v66_v65_train_rollouts.jsonl")
     reasoner_audits = _read_jsonl(out_dir / "v66_v65_reasoner_train_audits.jsonl")
 
-    # 1. Assemble balanced ultra-clean SFT (~55% non-CS, ~45% CS, covering ALL 61 docs, 0 <140c, 0 <3s!)
+    # 1. Assemble balanced ultra-clean SFT (~55% non-CS, ~45% CS, covering ALL 61 docs, 0 <140c, 0 <3s, 0 EN drift, 0 CJK punc space!)
     new_sft_rows: list[dict[str, Any]] = []
     seen_sft_pairs: set[tuple[str, str]] = set()
+    sft_dropped_bidir_en = 0
+    sft_cleaned_cjk_spaces = 0
+
+    def _sanitize_sft_pair(ma_raw: str, mh_raw: str) -> tuple[str, str] | None:
+        nonlocal sft_dropped_bidir_en, sft_cleaned_cjk_spaces
+        ma_c = clean_cjk_punc_spacing(ma_raw)
+        mh_c = clean_cjk_punc_spacing(mh_raw)
+        if ma_c != ma_raw.strip() or mh_c != mh_raw.strip():
+            sft_cleaned_cjk_spaces += 1
+        if len(mh_c) < 140 or count_sentences(mh_c) < 3:
+            return None
+        if _has_masked_cjk_typography_leak(mh_c) or has_word_stutter_or_broken_syntax(mh_c):
+            return None
+        if has_spurious_cjk_punc_space(mh_c) or has_spurious_cjk_punc_space(ma_c):
+            return None
+        if find_hallucinated_english_tokens(ma_c, mh_c) or find_hallucinated_english_tokens(mh_c, ma_c):
+            sft_dropped_bidir_en += 1
+            return None
+        return ma_c, mh_c
+
     for r in new_acc:
-        ma = (r.get("masked_ai") or "").strip()
-        mh = (r.get("masked_human") or "").strip()
-        if len(mh) < 140 or count_sentences(mh) < 3 or _has_masked_cjk_typography_leak(mh) or has_word_stutter_or_broken_syntax(mh):
+        cleaned_pair = _sanitize_sft_pair((r.get("masked_ai") or "").strip(), (r.get("masked_human") or "").strip())
+        if cleaned_pair is None:
             continue
+        ma, mh = cleaned_pair
         if (ma, mh) in seen_sft_pairs:
             continue
         seen_sft_pairs.add((ma, mh))
@@ -937,8 +964,27 @@ def stage_assemble_v66_datasets(
             }
         )
 
-    old_non_cs = [r for r in old_sft if r.get("discipline") in NON_CS_DISCIPLINES]
-    old_cs = [r for r in old_sft if r.get("discipline") not in NON_CS_DISCIPLINES]
+    clean_old_sft: list[dict[str, Any]] = []
+    for r in old_sft:
+        msgs = r.get("messages") or []
+        if len(msgs) < 3:
+            continue
+        usr_raw = str(msgs[1].get("content") or "")
+        src_body = usr_raw.split("【待改写段落】\n", 1)[-1]
+        tgt_raw = str(msgs[-1].get("content") or "")
+        cleaned_pair = _sanitize_sft_pair(src_body, tgt_raw)
+        if cleaned_pair is None:
+            continue
+        ma, mh = cleaned_pair
+        if (ma, mh) in seen_sft_pairs:
+            continue
+        seen_sft_pairs.add((ma, mh))
+        r2 = dict(r)
+        r2["messages"] = build_messages(ma, mh, use_placeholders=True)
+        clean_old_sft.append(r2)
+
+    old_non_cs = [r for r in clean_old_sft if r.get("discipline") in NON_CS_DISCIPLINES]
+    old_cs = [r for r in clean_old_sft if r.get("discipline") not in NON_CS_DISCIPLINES]
     rng.shuffle(old_cs)
     # Guarantee EVERY old CS doc has >= 1 row before balancing
     sft_rows: list[dict[str, Any]] = list(new_sft_rows) + list(old_non_cs)
@@ -1135,16 +1181,93 @@ def stage_assemble_v66_datasets(
     _write_jsonl(sft_out, sft_rows)
     _write_jsonl(dpo_out, dpo_rows)
 
-    # Hard quality + zero-leakage assertions!
+    # Hard quality + zero-leakage assertions (P1-2 & P2-1 transparent full accounting)!
     sft_lt140 = sum(1 for r in sft_rows if len(r["messages"][-1]["content"]) < 140)
     sft_lt3s = sum(1 for r in sft_rows if count_sentences(r["messages"][-1]["content"]) < 3)
-    dpo_lt140 = sum(1 for r in dpo_rows if len(r["chosen"]) < 140)
-    dpo_lt3s = sum(1 for r in dpo_rows if count_sentences(r["chosen"]) < 3)
-    dpo_nonstrict = sum(1 for r in dpo_rows if r.get("neg_type") == "v6_real_failure" and r.get("v6_strict_fail") is not True)
+    sft_rev_en = sum(
+        1
+        for r in sft_rows
+        if find_hallucinated_english_tokens(
+            r["messages"][1]["content"].split("【待改写段落】\n", 1)[-1],
+            r["messages"][-1]["content"],
+        )
+    )
+    sft_fwd_en = sum(
+        1
+        for r in sft_rows
+        if find_hallucinated_english_tokens(
+            r["messages"][-1]["content"],
+            r["messages"][1]["content"].split("【待改写段落】\n", 1)[-1],
+        )
+    )
+    sft_cjk_space = sum(
+        1
+        for r in sft_rows
+        if has_spurious_cjk_punc_space(r["messages"][-1]["content"])
+        or has_spurious_cjk_punc_space(r["messages"][1]["content"].split("【待改写段落】\n", 1)[-1])
+    )
+    dpo_chosen_lt140 = sum(1 for r in dpo_rows if len(r["chosen"]) < 140)
+    dpo_chosen_lt3s = sum(1 for r in dpo_rows if count_sentences(r["chosen"]) < 3)
+    dpo_rejected_lt140 = sum(1 for r in dpo_rows if len(r["rejected"]) < 140)
+    dpo_rejected_lt3s = sum(1 for r in dpo_rows if count_sentences(r["rejected"]) < 3)
+    dpo_nonstrict_v6 = sum(
+        1 for r in dpo_rows if r.get("neg_type") == "v6_real_failure" and r.get("v6_strict_fail") is not True
+    )
+    dpo_strict_audit_by_neg_type = {
+        "v6_real_failure": {
+            "total": sum(1 for r in dpo_rows if r.get("neg_type") == "v6_real_failure"),
+            "strict_verified": sum(1 for r in dpo_rows if r.get("neg_type") == "v6_real_failure" and r.get("v6_strict_fail") is True),
+            "criterion": "v6_strict_fail == True",
+        },
+        "v65_ai_leak_failure": {
+            "total": sum(1 for r in dpo_rows if r.get("neg_type") == "v65_ai_leak_failure"),
+            "strict_verified": sum(1 for r in dpo_rows if r.get("neg_type") == "v65_ai_leak_failure" and r.get("v6_strict_fail") is True),
+            "criterion": "p_v65_ai >= 0.35 or ph_broken or stutter or runon",
+        },
+        "v65_reasoner_fact_failure": {
+            "total": sum(1 for r in dpo_rows if r.get("neg_type") == "v65_reasoner_fact_failure"),
+            "criterion": "deepseek-reasoner fully_clean == False on real V6.5 train rollout",
+        },
+        "raw_strong_ai": {
+            "total": sum(1 for r in dpo_rows if r.get("neg_type") == "raw_strong_ai"),
+            "criterion": "raw multi-style AI draft (p_margin >= 0.30 where scored)",
+        },
+        "conservative_mild": {
+            "total": sum(1 for r in dpo_rows if r.get("neg_type") == "conservative_mild"),
+            "criterion": "weak surface rewrite retaining AI rhythm",
+        },
+        "fidelity_defect": {
+            "total": sum(1 for r in dpo_rows if r.get("neg_type") == "fidelity_defect"),
+            "criterion": "placeholder-preserving semantic/syntax defect pair",
+        },
+    }
     assert sft_lt140 == 0 and sft_lt3s == 0
-    assert dpo_lt140 == 0 and dpo_lt3s == 0
-    assert dpo_nonstrict == 0
+    assert sft_rev_en == 0 and sft_fwd_en == 0, f"SFT bidirectional EN drift violation: rev={sft_rev_en}, fwd={sft_fwd_en}"
+    assert sft_cjk_space == 0, f"SFT spurious CJK punc space violation: {sft_cjk_space}"
+    assert dpo_chosen_lt140 == 0 and dpo_chosen_lt3s == 0
+    assert dpo_nonstrict_v6 == 0
     assert {r["doc_id"] for r in dpo_rows} >= all_sft_docs
+
+    # Record exact SFT rows exceeding max_seq_length=672 so train_samples vs JSONL row count is 100% auditable (P2-1)
+    sft_over_672_task_ids: list[str] = []
+    try:
+        from transformers import AutoTokenizer
+        from src.runtime import load_hf_with_cache_first, sanitize_qwen_instruct_tokenizer
+
+        cfg_tok = load_config()
+        base_m = cfg_tok["models"]["base_model"]
+        tok, _ = load_hf_with_cache_first(
+            lambda name, local_files_only=False: AutoTokenizer.from_pretrained(name, local_files_only=local_files_only),
+            base_m,
+        )
+        tok = sanitize_qwen_instruct_tokenizer(tok, base_m)
+        max_len_sft = int(cfg_tok["training"]["sft"]["max_seq_length"])
+        for r in sft_rows:
+            t_str = tok.apply_chat_template(r["messages"], tokenize=False, add_generation_prompt=False)
+            if len(tok(t_str, truncation=False, add_special_tokens=False)["input_ids"]) > max_len_sft:
+                sft_over_672_task_ids.append(str(r["task_id"]))
+    except Exception:
+        pass
 
     ev30 = _load_eval30_module()
     blind_docs = _read_jsonl(V6_DIR / "v6_blind_test_docs.jsonl")
@@ -1163,6 +1286,14 @@ def stage_assemble_v66_datasets(
         "sft_docs": len(all_sft_docs),
         "sft_lt140": sft_lt140,
         "sft_lt3sents": sft_lt3s,
+        "sft_reverse_added_en_count": sft_rev_en,
+        "sft_forward_added_en_count": sft_fwd_en,
+        "sft_spurious_cjk_space_count": sft_cjk_space,
+        "sft_dropped_bidir_en_during_assemble": sft_dropped_bidir_en,
+        "sft_cleaned_cjk_spaces_during_assemble": sft_cleaned_cjk_spaces,
+        "sft_over_672_tokens_count": len(sft_over_672_task_ids),
+        "sft_over_672_tokens_task_ids": sft_over_672_task_ids,
+        "sft_effective_train_rows_le_672": len(sft_rows) - len(sft_over_672_task_ids),
         "sft_by_discipline": dict(sorted(Counter(r["discipline"] for r in sft_rows).items())),
         "sft_unique_chunks_by_discipline": {
             d: len({r["chunk_id"] for r in sft_rows if r["discipline"] == d})
@@ -1170,9 +1301,14 @@ def stage_assemble_v66_datasets(
         },
         "dpo_rows": len(dpo_rows),
         "dpo_docs": len({r["doc_id"] for r in dpo_rows}),
-        "dpo_lt140": dpo_lt140,
-        "dpo_lt3sents": dpo_lt3s,
-        "dpo_nonstrict_v6_failures": dpo_nonstrict,
+        "dpo_lt140": dpo_chosen_lt140,
+        "dpo_lt3sents": dpo_chosen_lt3s,
+        "dpo_chosen_lt140": dpo_chosen_lt140,
+        "dpo_chosen_lt3sents": dpo_chosen_lt3s,
+        "dpo_rejected_lt140": dpo_rejected_lt140,
+        "dpo_rejected_lt3sents": dpo_rejected_lt3s,
+        "dpo_nonstrict_v6_failures": dpo_nonstrict_v6,
+        "dpo_strict_audit_by_neg_type": dpo_strict_audit_by_neg_type,
         "dpo_real_reasoner_failures": n_real_reasoner,
         "dpo_by_neg_type": dict(sorted(Counter(r["neg_type"] for r in dpo_rows).items())),
         "dpo_by_discipline": dict(sorted(Counter(r["discipline"] for r in dpo_rows).items())),

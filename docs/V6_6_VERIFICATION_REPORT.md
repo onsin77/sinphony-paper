@@ -2,9 +2,12 @@
 
 > **历史性突破**：引入 28 篇 2018–2022 年中文核心顶刊（《外国经济与管理》《心理学报》《财经研究》《上海财经大学学报》《中国全科医学》）纯人类非 CS 语料（61 篇训练全覆盖、零泄漏）并结合真实 `V6.5` 在线难负例采矿（186 对真实 `deepseek-reasoner` 审稿缺陷 + 63 对真实 AI 残留）训练出 **`V6.6`** 后，在**生产默认引擎 `--engine cascade --mode deep --with-fact-check`** 上首次达成 **官方腾讯朱雀 9 篇盲测 `9/9` 全部 `0.00%`（均值 `0.00%`、软置信度 `0.0495` vs `V5` 的 `4.30%` / `6/9` / `0.1078`）**！
 >
-> **门禁成绩**：**`9 / 10` 门禁一次通过**（Gate 1、Gate 2、Gate 3、Gate 4、Gate 4b OK、Gate 5、Gate 5b、Gate 6、Gate 7 全部 `PASS`）；门禁前幻觉英文候选率降至历史新低 **`0.18%`（1/553，比 V5 干净 `16.3×`）**；单篇耗时 **`133.6 s`**（快于同管线 V5 的 `138.2 s`）；异构独立 `deepseek-reasoner`（4096 tok，100% 覆盖 147/147）事实准确率 **`78.8%`（67/85）** 领先同管线 `V5` 的 **`77.4%`（48/62）** 且绝对洁净改写段数高出 `+37.5%`（`66` vs `48`）。
+> **关键权衡与透明归因（P2-2 独立审计闭环）**：
+> - **与 `V6.5` 的权衡（非全维度 Pareto 改进）**：`V6.6`（`v6.6.0`）将官方朱雀均值由 `V6.5`（`v6.5.0` 跨管线参考）的 `2.27% (7/9)` 压至 **`0.00% (9/9)`**、改写覆盖由 `73` 提至 `85` 段、门禁前幻觉英文压至 **`0.18%`（1/553）**，但异构独立 `deepseek-reasoner` 事实准确率相比 `V6.5`（`86.3%` / 全清洁 `84.9%`）回退了 **`-7.5pp`**（`78.8%` / 全清洁 `77.6%`，高于同管线 `V5` 的 `77.4%`）；二者属于不同管线、不同抗检测强度与事实保真度之间的权衡，`V6.5` 在下表仅作跨管线参考。
+> - **消融边界**：本轮 `v66_cascade` 仅含 `V5`（用 V5 Proxy）与 `V6.6`（用 V6 Proxy）2 臂，尚未包含同管线 `V5+V6P` 消融臂，因此 `4.30% → 0.00%` 的差值包含 V6 Proxy 与 V6.6 生成器的联合贡献（规划在下一轮同管线实验中补齐 `V5+V6P` 三臂消融）。
+> - **数据回归闭环（P1-2 & P2-1）**：经 `V6_6_AUDIT_REPORT.txt` 独立审计指出，已实测的 `V6.6` 权重训练所用的初代 `v66_sft_train.jsonl`（`1,313` 行，`data_sha256=9d05bb3a...`，其中 `8` 条 `>672` token 样本在训练时被过滤，实际入训 `1,305` 条）混入了 `5` 条双向新增英文样本与 `3` 条旧心理学 `⟦NUM⟧ ，` 标点前空格。现已在 `scripts/35_build_v66_expanded_datasets.py` 补齐双向 `find_hallucinated_english_tokens` 硬门禁 + `clean_cjk_punc_spacing` 清洗并重新组装 `data/v66/`（`1,284` 行 / `1,276` 行 `≤672` tok，双向新增英文 = **`0`**、标点多余空格 = **`0`**、盲测与验证集泄漏 = **`0`**），作为下一轮（`V7`）零瑕疵训练底座；同时 `v66_build_stats.json` 已分列 DPO `chosen` 与 `rejected` 统计及全部 6 类 `neg_type` strict 口径。
 >
-> **治理立场**：因异构对抗式 `deepseek-reasoner` Gate 8（`78.8%`）仍低于现有 `online_strict` 硬阈值（`≥97%`，该阈值原系基于旧版非 CoT `deepseek-chat` 标定），本轮继续严格执行 Fail-Closed 纪律维持 **`HOLD_DEFAULT_V5`**，并将 **4B 参数量语义/语法上限** 确立为下一阶段升级 **`Qwen3-8B`（`V7`）** 的核心依据。
+> **治理立场**：因异构对抗式 `deepseek-reasoner` Gate 8（`78.8%`）仍低于现有 `online_strict` 硬阈值（`≥97%`，该阈值原系基于旧版非 CoT `deepseek-chat` 标定），本轮继续严格执行 Fail-Closed 纪律维持 **`HOLD_DEFAULT_V5`**，开源 `v1.6.2` Release 仅分发认证默认 `V5 Clean` 权重。
 
 ---
 
@@ -26,11 +29,15 @@
 | `ai_top_journal` | 191 | 191 | 390 | 99 | 保持 |
 | `cs_app` | 100 | 100 | 203 | 67 | 保持 |
 | `data_mining` | 23 | 23 | 86 | 61 | 保持 |
-| **合计（零 `<140` 字 / 零 `<3` 句 / 零泄漏）** | **379（33 篇）** | **843（61 篇）** | **1,313** | **840** | **`2.22×`** |
+| **合计（`chosen` 零 `<140` 字 / 零 `<3` 句 / 零泄漏）** | **379（33 篇）** | **843（61 篇）** | **1,313**（初代）/ **1,284**（P1-2 洁净版） | **840** | **`2.22×`** |
 
-- **Online Iterative DPO 构成（`840` 对，`61/61` 篇，`0` 非 strict 负例）**：`conservative_mild: 251`、`raw_strong_ai: 228`、**真实 `V6.5` `deepseek-reasoner` 审稿失败 `v65_reasoner_fact_failure: 186`**、严格 `v6_real_failure: 67`、**真实 `V6.5` AI 残留失败 `v65_ai_leak_failure: 63`**、`fidelity_defect: 45`。
+- **新语料筛选漏斗（透明追踪）**：28 篇 PDF 原始提取 **`831`** 个黄金段 → 学科均衡抽样 **`634`** 段合成多风格 AI 对照 → 客观保真过滤（Placeholder + BGE ≥ 0.85 + NLI ≤ 0.08）接收 **`519`** 段 → 合并原 33 篇构成初代 `1,313` 行 SFT；经 P1-2 审计补回双向英文与标点空格门禁后剔除 `5` 条双向英文漂移、清洗 `3` 条旧心理学空格并去重，洁净版 `v66_sft_train.jsonl` 为 **`1,284`** 行（`sft_reverse_added_en_count=0`、`sft_forward_added_en_count=0`、`sft_spurious_cjk_space_count=0`）。
+- **SFT `1,313 → 1,305` 超长过滤清单（P2-1 对齐）**：`02_train_sft.py` 以 `max_seq_length=672` 过滤掉的精确 `8` 条样本为：`finance_esg_new_80dc4b9398_c0015__classic_ai`、`finance_esg_new_80dc4b9398_c0019__overpolished_ai`、`mgmt_mkt_ecom_new_ff335f9aea_c0027__classic_ai`、`mgmt_mkt_ecom_new_914a39d2e9_c0018__classic_ai`、`medicine_law_soc_new_11c2581ca3_c0010__classic_ai`、`medicine_law_soc_new_11c2581ca3_c0007__classic_ai`、`medicine_law_soc_new_11c2581ca3_c0005__overpolished_ai`、`medicine_law_soc_new_e353d9256c_c0001__classic_ai`（已写入 `v66_build_stats.json`）。
+- **Online Iterative DPO 口径拆分（`840` 对，`61/61` 篇）**：
+  - `chosen`：`0` 条 `<140` 字、`0` 条 `<3` 句；`rejected`（允许包含真实缺陷短输出）：`3` 条 `<140` 字（最短 `116` 字）、`91` 条 `<3` 句（最短 `1` 句）；
+  - 按 `neg_type` 的 strict 口径：`v6_real_failure`（`67`/`71` 条全部 `v6_strict_fail=True`，`0` 条非 strict）、`v65_ai_leak_failure`（`63` 条全部 `v6_strict_fail=True`，满足 `p_v65_ai >= 0.35` 或结构失败）、`v65_reasoner_fact_failure`（`186` 条全部由 `deepseek-reasoner` 判 `fully_clean=False`）、`raw_strong_ai`（`228`/`224` 条）、`conservative_mild`（`251` 条）、`fidelity_defect`（`45` 条）。
 - **零泄漏硬审计（`data/v66` 全部 10 个文件）**：盲测 429 哈希 / 64,794 30-gram 重叠 = **`0`**；验证集 443 哈希 / 61,033 30-gram 重叠 = **`0`**；历史共享术语注记碰撞 = **`0`**。
-- **训练收敛**：SFT（`1,305` 无截断样本、`1.5` epochs、`246` steps、峰值 `4.028 GB`）收敛至 **`train_loss = 0.6516`**（优于 V6.5 的 `0.7632`）；DPO（`840` 对、`1.0` epoch、`210` steps、`beta=0.15`、`lr=3.5e-6`、峰值 `4.289 GB`）收敛至 `train_loss = 0.5425`、`last_logged_margin = 0.3845`；无损导出 `sinphony_qwen3_4b_v66_Q8_0.gguf`（`3.986 GB`）与 `Q6_K`（`3.079 GB`）。
+- **初代 `V6.6` 训练收敛（基于 `data_sha256=9d05bb3a...`，`1,305` 有效 SFT / `840` DPO）**：SFT（`1.5` epochs、`246` steps、峰值 `4.028 GB`）收敛至 **`train_loss = 0.6516`**；DPO（`1.0` epoch、`210` steps、`beta=0.15`、`lr=3.5e-6`、峰值 `4.289 GB`）收敛至 `train_loss = 0.5425`、`last_logged_margin = 0.3845`；无损导出 `sinphony_qwen3_4b_v66_Q8_0.gguf`（`3.986 GB`）与 `Q6_K`（`3.079 GB`）。
 
 ---
 

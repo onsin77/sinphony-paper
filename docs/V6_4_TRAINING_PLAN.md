@@ -1,6 +1,6 @@
 # Sinphony Paper V6.4 底层管线修复、数据净化与同管线 6 臂实证报告（历史快照）
 
-> **版本链说明**：本文件记录 `v6.4.0` 阶段计划与 6 臂实测快照。后续结论请见 [V6_4_1_VERIFICATION_REPORT.md](V6_4_1_VERIFICATION_REPORT.md)（`v6.4.1` 分层 NLI + ckpt-50 5 臂）、[V6_4_2_VERIFICATION_REPORT.md](V6_4_2_VERIFICATION_REPORT.md)（独立审计修订版，异构 `deepseek-reasoner` Gate 8 与 `v1.6.1` 严格 `HOLD_DEFAULT_V5`）及 `v6.4.3` 报告。当前生产默认权重严格维持 **`V5 Clean`**。
+> ⚠️ **历史文档提示（Superseded）**：本文件记录 `v6.4.0` 阶段计划与 6 臂实测快照，已被后续 `V6.5` / `V6.6` 迭代取代。最新实测与独立审计闭环请见 [V6_5_VERIFICATION_REPORT.md](V6_5_VERIFICATION_REPORT.md) 与 [V6_6_VERIFICATION_REPORT.md](V6_6_VERIFICATION_REPORT.md)（历史 `V6.4.1`/`V6.4.2`/`V6.4.3` 归档仍完整保留）。当前生产默认权重严格维持 **`V5 Clean`（`HOLD_DEFAULT_V5`）**。
 >
 > 目标：在 `v6.4.0` 统一管线公平评测底座之上，针对实证定位的 **4 项根因缺陷** 完成代码、数据、权重全链路闭环，并在完全一致的 `v6.4.0` 管线指纹下完成 **6 臂本地公平盲测（V5 / V5+V6P / V6 / V6.2 / V6.3 / V6.4）**、**官方腾讯朱雀 54/54 完测**、**版本化 DeepSeek LLM 事实保真审计（`scripts/33_audit_fact_fidelity.py`）** 与 **Gate 1–Gate 8 严审**。
 

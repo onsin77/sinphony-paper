@@ -1,9 +1,9 @@
-"""Sinphony Paper — Official Model Weight Installer & Integrity Verifier (v1.6.1 · V5 Clean Default).
+"""Sinphony Paper — Official Model Weight Installer & Integrity Verifier (v1.6.2 · V5 Clean Default).
 
 Supports:
 1. Checking local model integrity (`--check`: required files, JSON configs, safetensors binary header, & installed SHA-256 manifest)
 2. Installing from locally downloaded GitHub Release `.zip` assets (`--from-dir ./downloads`)
-3. Downloading directly from a GitHub Release base URL (`--release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.1`)
+3. Downloading directly from a GitHub Release base URL (`--release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.2`)
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ configure_environment(PROJECT_ROOT)
 MODEL_ASSETS = [
     {
         "name": "lora",
-        "filename": "sinphony-paper-v1.6.1-lora-v5-clean.zip",
-        "legacy_filename": "sinphony-paper-v1.5-lora-v5-clean.zip",
+        "filename": "sinphony-paper-v1.6.2-lora-v5-clean.zip",
+        "legacy_filename": "sinphony-paper-v1.6.1-lora-v5-clean.zip",
         "target_dir": Path("checkpoints/dpo_qwen3_4b_v5_clean/final_lora"),
         "target_marker": Path("checkpoints/dpo_qwen3_4b_v5_clean/final_lora/adapter_model.safetensors"),
         "required_files": ("adapter_model.safetensors", "adapter_config.json"),
@@ -38,8 +38,8 @@ MODEL_ASSETS = [
     },
     {
         "name": "proxy",
-        "filename": "sinphony-paper-v1.6.1-proxy-v5-clean.zip",
-        "legacy_filename": "sinphony-paper-v1.5-proxy-v5-clean.zip",
+        "filename": "sinphony-paper-v1.6.2-proxy-v5-clean.zip",
+        "legacy_filename": "sinphony-paper-v1.6.1-proxy-v5-clean.zip",
         "target_dir": Path("checkpoints/vip_proxy_qwen05b_v5_clean/best"),
         "target_marker": Path("checkpoints/vip_proxy_qwen05b_v5_clean/best/model.safetensors"),
         "required_files": ("model.safetensors", "config.json"),
@@ -305,7 +305,7 @@ def check_models(dest_root: Path = PROJECT_ROOT, *, require_manifest: bool = Tru
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sinphony Paper v1.6.1 Model Weight Installer (V5 Clean Production Default)")
+    parser = argparse.ArgumentParser(description="Sinphony Paper v1.6.2 Model Weight Installer (V5 Clean Production Default)")
     parser.add_argument("--check", action="store_true", help="Verify local model weights integrity (headers, configs, hashes)")
     parser.add_argument(
         "--allow-unverified",
@@ -317,7 +317,7 @@ def main() -> None:
         "--release-base-url",
         type=str,
         default="",
-        help="GitHub Release base URL, e.g. https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.1",
+        help="GitHub Release base URL, e.g. https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.2",
     )
     parser.add_argument("--no-verify", action="store_true", help="Skip SHA-256 checksum verification")
     args = parser.parse_args()

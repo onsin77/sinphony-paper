@@ -1,5 +1,7 @@
 # Sinphony Paper V6.3 全量审计整改与训练计划
 
+> ⚠️ **历史文档提示（Superseded）**：本计划文档记录早期 `V6.3` 方案，已被后续 [V6_5_VERIFICATION_REPORT.md](V6_5_VERIFICATION_REPORT.md) 与 [V6_6_VERIFICATION_REPORT.md](V6_6_VERIFICATION_REPORT.md) 取代。当前生产默认权重严格维持 **`V5 Clean`（`HOLD_DEFAULT_V5`）**。
+>
 > 目标：逐条彻底关闭 `V6_2_AUDIT_REPORT.txt` 中的 **全部 7 项 P0/P1 问题（A1–A7）与 6 项 P2/P3 问题（B1–B6）**，在严格零泄漏（blind + val 精确哈希 + 30 字子串重叠 = 0）的前提下，构建真正零重复的跨学科高质量训练集，完成 **SFT → Margin-Guarded DPO → BF16 GGUF（Q8_0 / Q6_K）** 全链重训，并通过官方腾讯朱雀 9 篇封印盲测 **7 项晋级硬门槛**（含新增英文零容忍门禁与 NLI 反退化否决门禁）。
 
 ---

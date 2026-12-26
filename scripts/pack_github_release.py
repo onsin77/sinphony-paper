@@ -26,8 +26,8 @@ from src.runtime import configure_environment
 
 configure_environment(PROJECT_ROOT)
 
-VERSION_TAG = "v1.6.1"
-FULL_VERSION = "v1.6.1"
+VERSION_TAG = "v1.6.2"
+FULL_VERSION = "v1.6.2"
 
 SOURCE_ROOT_FILES = [
     ".env.example",
@@ -156,20 +156,22 @@ def write_release_notes(out_dir: Path, checksums: list[tuple[str, str, float]]) 
     rows = "\n".join(
         f"| `{fname}` | {size_mb:.1f} MB | `{digest[:16]}...` |" for fname, digest, size_mb in checksums
     )
-    notes = rf"""# 🌸 Sinphony Paper {FULL_VERSION} — V5 Clean Default + v6.4.3 Hardening & Fail-Closed Governance Release
+    notes = rf"""# 🌸 Sinphony Paper {FULL_VERSION} — V5 Clean Default + v6.6.0 CoT Fact Guard, Issues #1/#2 Fixes & Fail-Closed Release
 
 **Sinphony Paper** 是一款面向中文学术论文的可追溯降 AIGC、事实核查与腾讯朱雀闭环审核工作台，内置**简洁粉色系本地 Web 可视化界面**，用户在本地填写自己的 **DeepSeek** 与 **腾讯朱雀** API Key 即可开箱使用。
 
-## 本次发布亮点（v1.6.1，严格恪守 Fail-Closed 晋级治理）
+## 本次发布亮点（{FULL_VERSION}，严格恪守 Fail-Closed 晋级治理）
 
 - **默认生产权重严格维持 `V5 Clean`（`HOLD_DEFAULT_V5`）**：
-  - 依据独立审计（`V6_4_2_AUDIT_REPORT.txt`），虽然实验候选 `V6.4-ckpt50 + V6 Proxy` 在 `v6.4.1` 纯本地 9 篇盲测拿下 9/9 篇官方腾讯朱雀 `0.00%`（对比 V5 `1.19%`），但在异构独立 `deepseek-reasoner` 事实审计及单一 Run Gate 1–8 全通标准下尚未出现 `verdict=PROMOTE_ELIGIBLE` 产物，因此 `v1.6.1` 将生产默认权重严格回退并锁定在 `V5 Clean`（取代此前提前切换默认权重的 `v1.6.0`），并给 `pack_github_release.py` 增加硬性 Fail-Closed 打包门禁。
-  - 开发者/进阶用户仍可通过显式传入 `--gguf-path` / `--proxy-dir` / `--local-lora` 试用实验候选 `V6.4-ckpt50 + V6 Proxy`。
-- **`v6.4.3` 真实质量与防错加固（对 V5 与实验候选全线生效）**：
-  - **公式编号刚性保护（`EQ_REF`）**：修复 `PlaceholderGuard` 将 `公式(4)`、`式(1)和(2)` 等学术公式引用误当普通序号跳过的问题，杜绝改写丢失公式编号；
-  - **审稿级事实守卫加固**：升级 `src/fact_guard.py` 明确拦截程度拔高（如“缓解→解决”“可能→必然”“较早→最早”）、概念偷换（如“归一化≠标准化”“递延所得税负债≠递延所得税”）及语法/错字缺陷，并新增 `--fact-critic-model deepseek-reasoner` 可选高精度推理审稿模式；
-  - **风险分层 NLI 守卫（`v6.4.1`）+ 本地引擎只读事实核查修复（`v6.4.2`）**：低/中/高风险段分层限制 NLI 矛盾上限，`--engine local` 启用事实核查时保持 100% 本地生成 + 只读 DeepSeek 事实把关 + Phase 4b 低温度本地自修复（传 `--no-fact-check` 则保持 100% 离线零外发）。
-- **异构独立 Gate 8 审计与透明计费**：`scripts/33_audit_fact_fidelity.py` 默认使用 `deepseek-reasoner` + 独立对抗式审稿提示词 + 独立缓存文件，杜绝同裁判循环自洽，并严格分列“激活缓存原计费 vs 本次新增 API 消耗”。
+  - 本版本继续严格执行 Fail-Closed 晋级门禁，开源 Release **仅分发并默认启用经认证的 `V5 Clean` 权重**（实验候选 `V6.5` / `V6.6` 仅作本地研发对照，在通过完整 Gate 1–Gate 8 产出单一 `verdict=PROMOTE_ELIGIBLE` 前绝不切换默认）。
+- **`v6.5.0` / `v6.6.0` 全链路学术保真与吞吐升级（对 V5 生产默认直接生效）**：
+  - **100% 通用 CoT-before-Verdict 事实守卫（`src/fact_guard.py`）**：差异先行核查显著提升 `deepseek-chat` 对细粒度事实/限定词/语法错误的召回率，将默认 `V5` 在生产 `cascade+fc` 下的异构独立 `deepseek-reasoner` 事实准确率由 `54.7%` 提升至 `77.4%`（`+22.7pp`）；
+  - **确定性结巴词/杂糅病句门禁（`src/auto_deaigc_engine.py`）+ 英文首次全称保护（`src/fact_guard.py`）+ 公式编号锁（`EQ_REF`）**：全链路硬拦截叠词重复、残句、英文术语全称截断与公式编号遗漏；
+  - **批次内 `/tokenize` Prompt 缓存 + 紧致/多样双温洗指纹**：零画质折损优化并发洗指纹吞吐。
+- **GitHub Issues #1 & #2 真实部署问题全量闭环修复**：
+  - `scripts/setup_windows_uv.ps1` 保存为 UTF-8 with BOM 兼容 Windows PowerShell 5.1，改用 `$ErrorActionPreference = "Continue"` + 显式 `$LASTEXITCODE` 检查并补齐 `--index-strategy unsafe-best-match`；
+  - 全部 HuggingFace 模型加载改为缓存优先 `local_files_only=True` 秒加载 + 缺失自动回退 `hf-mirror.com`，根治大陆网络下已缓存模型启动超时卡死；
+  - Phase 3 新增权重就绪提示（49%）与零并发折损的逐段实时进度更新。
 
 ## 发布资产清单（请上传至 GitHub Release）
 
@@ -187,9 +189,9 @@ def write_release_notes(out_dir: Path, checksums: list[tuple[str, str, float]]) 
    cd sinphony-paper
    .\scripts\setup_windows_uv.ps1
    ```
-2. 一键在线下载并校验安装生产默认 V5 Clean 模型权重（兼容旧版 `v1.5` V5 权重）：
+2. 一键在线下载并校验安装生产默认 V5 Clean 模型权重（兼容旧版 `v1.6.1` / `v1.5` V5 权重）：
    ```powershell
-   .\.venv\Scripts\python.exe scripts\install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/v1.6.1
+   .\.venv\Scripts\python.exe scripts\install_models.py --release-base-url https://github.com/Onsin77/sinphony-paper/releases/download/{VERSION_TAG}
    ```
 3. （可选，推荐 8GB 显卡提速）本地导出 `Q8_0` / `Q6_K` GGUF：
    ```powershell

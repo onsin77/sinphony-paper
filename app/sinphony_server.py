@@ -55,7 +55,7 @@ from src.zhuque_client import ZHUQUE_ENDPOINT, _load_dotenv_key as _load_zq_key
 from src.zhuque_eval import evaluate_paper_with_zhuque, get_api_key_status, save_api_keys_to_env
 
 APP_NAME = "Sinphony Paper"
-APP_VERSION = "v1.6.1"
+APP_VERSION = "v1.6.2"
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
 MAX_DOCX_UNCOMPRESSED_BYTES = 300 * 1024 * 1024  # 300 MB zip-bomb cap
 ALLOWED_EXTENSIONS = {".docx", ".pdf"}
@@ -816,7 +816,7 @@ class SinphonyApp:
                         "output_filename": out_name,
                         "report_prefix": str(rep_prefix),
                         "status": "running",
-                        "stage": "正在初始化 Sinphony Paper v1.6.1 引擎…",
+                        "stage": "正在初始化 Sinphony Paper v1.6.2 引擎…",
                         "percent": 4,
                         "error": "",
                         "finished_at": None,
