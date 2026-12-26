@@ -4285,7 +4285,15 @@ def test_v641_tiered_nli_cap_and_penalty():
     rel_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rel_mod)
 
-    assert "v6.6.0" in rel_mod.PIPELINE_GATE_VERSION and "nlitier" in rel_mod.PIPELINE_GATE_VERSION and "stutter" in rel_mod.PIPELINE_GATE_VERSION and "cotfg" in rel_mod.PIPELINE_GATE_VERSION and "bilingualexp" in rel_mod.PIPELINE_GATE_VERSION
+    assert (
+        "v6.7.0" in rel_mod.PIPELINE_GATE_VERSION
+        and "nlitier" in rel_mod.PIPELINE_GATE_VERSION
+        and "stutter" in rel_mod.PIPELINE_GATE_VERSION
+        and "cotfg" in rel_mod.PIPELINE_GATE_VERSION
+        and "bilingualexp" in rel_mod.PIPELINE_GATE_VERSION
+        and "statsig" in rel_mod.PIPELINE_GATE_VERSION
+        and "2stagefg" in rel_mod.PIPELINE_GATE_VERSION
+    )
     # Low-risk (<0.35): strict 0.06 ceiling (blocks 0.15-0.25 outliers like psychology p#7)
     assert rel_mod.effective_nli_contra_max(0.10, 0.25, use_llm_fact_critic=False) == 0.06
     assert rel_mod.effective_nli_contra_max(0.34, 0.25, use_llm_fact_critic=True) == 0.06
@@ -4742,6 +4750,66 @@ def test_github_issues_1_and_2_fixes(tmp_path: Path, monkeypatch) -> None:
     assert clean_cjk_punc_spacing("样本占比⟦NUM_0⟧ ，显著高于对照组。") == "样本占比⟦NUM_0⟧，显著高于对照组。"
     assert not has_spurious_cjk_punc_space(clean_cjk_punc_spacing("样本占比⟦NUM_0⟧ ，显著高于对照组。"))
     assert find_hallucinated_english_tokens("本研究探讨互联网短视频商业模式。", "本研究探讨Internet short video商业模式。") == ["Internet", "short", "video"]
+
+
+def test_v67_generic_syntax_statsig_and_two_stage_fact_guard() -> None:
+    """Regression tests for v6.7.0 generic Chinese syntax gate, statistical significance preservation, and two-stage deep fact verification."""
+    from src.auto_deaigc_engine import has_word_stutter_or_broken_syntax
+    from src.fact_guard import (
+        STRICT_HIGH_RISK_FACT_PROMPT,
+        STRICT_SUBTLE_LOGIC_SYNTAX_PROMPT,
+        audit_candidate_fidelity,
+        check_polarity_preservation,
+    )
+
+    # 1. Generic Chinese academic grammar hard gates (never false-reject if present in source)
+    assert has_word_stutter_or_broken_syntax("由于住房分化加剧，使社会分层更加明显。", "住房分化加剧了社会分层。") is True
+    assert has_word_stutter_or_broken_syntax("样本覆盖超过80%以上的企业。", "样本覆盖超过80%的企业。") is True
+    assert has_word_stutter_or_broken_syntax("模型将特征进行拼接后进行融合。", "模型对特征执行拼接与融合。") is True
+    assert has_word_stutter_or_broken_syntax("该研究推动了该领域的被重视。", "该研究推动该领域受到广泛重视。") is True
+    assert has_word_stutter_or_broken_syntax("实验组表现显著优于对照组，结果稳健。", "实验组显著优于对照组。") is False
+    # Allowed if verbatim in source
+    assert has_word_stutter_or_broken_syntax("样本覆盖超过80%以上的企业。", "样本覆盖超过80%以上的企业。") is False
+
+    # 2. Positive statistical significance qualifier preservation
+    ok_drop, r_drop = check_polarity_preservation("实验组均值显著低于对照组。", "实验组均值低于对照组。")
+    assert ok_drop is False and "polarity_stat_sig_dropped" in r_drop
+    ok_keep, _ = check_polarity_preservation("实验组均值显著低于对照组。", "实验组均值在统计学上显著偏低。")
+    assert ok_keep is True
+    ok_neg_safe, _ = check_polarity_preservation("实验组与对照组不显著高于基线。", "实验组与对照组并未高于基线。")
+    assert ok_neg_safe is True
+
+    # 3. Two-stage subtle-logic/syntax verification (opt-in, backward-compatible, fails closed)
+    seen_sys: list[str] = []
+
+    class _TwoStageClient:
+        model = "deepseek-chat"
+
+        def chat(self, messages, **_kwargs):
+            sys_p = messages[0]["content"]
+            seen_sys.append(sys_p)
+            if sys_p == STRICT_HIGH_RISK_FACT_PROMPT:
+                return '{"diffs":"无实质偏差","number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"distortion_detected":false,"issue":"OK"}'
+            if sys_p == STRICT_SUBTLE_LOGIC_SYNTAX_PROMPT:
+                return '{"diffs":"能够改为已经","number_binding_ok":true,"polarity_logic_ok":false,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"distortion_detected":true,"issue":"情态由能够变为已经"}'
+            return "{}"
+
+    # Default two_stage_verify=False keeps single-pass backward compatibility
+    r1 = audit_candidate_fidelity("该方法能够缓解延迟问题。", "该方法已经缓解延迟问题。", _TwoStageClient(), strict_high_risk=True)  # type: ignore[arg-type]
+    assert r1.fully_clean is True and len(seen_sys) == 1
+
+    # Opt-in two_stage_verify=True invokes Stage-2 subtle reviewer and catches modality drift
+    seen_sys.clear()
+    r2 = audit_candidate_fidelity(
+        "该方法能够缓解延迟问题。",
+        "该方法已经缓解延迟问题。",
+        _TwoStageClient(),  # type: ignore[arg-type]
+        strict_high_risk=True,
+        two_stage_verify=True,
+    )
+    assert r2.fully_clean is False and r2.factual_ok is False and "情态" in r2.issue
+    assert seen_sys == [STRICT_HIGH_RISK_FACT_PROMPT, STRICT_SUBTLE_LOGIC_SYNTAX_PROMPT]
+
 
 
 

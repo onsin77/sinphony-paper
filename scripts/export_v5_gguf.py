@@ -73,6 +73,7 @@ def main() -> None:
     parser.add_argument("--name-prefix", type=str, default="sinphony_qwen3_4b_v5_clean", help="Output GGUF filename prefix")
     parser.add_argument("--quants", nargs="+", default=["Q8_0", "Q6_K"], help="Quantization types (e.g. Q8_0 Q6_K Q4_K_M)")
     parser.add_argument("--llama-dir", type=str, default=".cache/llama_cpp")
+    parser.add_argument("--f16-dir", type=str, default="", help="Optional directory for temporary F16 GGUF (defaults to .cache)")
     parser.add_argument("--keep-temp", action="store_true", help="Keep merged BF16 & F16 GGUF temp artifacts")
     args = parser.parse_args()
 
@@ -94,7 +95,11 @@ def main() -> None:
     export_fp = _compute_export_fingerprint(args.base_model, lora_dir)
     merged_dir = PROJECT_ROOT / ".cache" / f"merged_{args.name_prefix}_bf16"
     merged_manifest = merged_dir / ".sinphony_manifest.json"
-    f16_gguf = PROJECT_ROOT / ".cache" / f"{args.name_prefix}_f16.gguf"
+    f16_parent = Path(args.f16_dir) if args.f16_dir else (PROJECT_ROOT / ".cache")
+    if not f16_parent.is_absolute():
+        f16_parent = PROJECT_ROOT / f16_parent
+    f16_parent.mkdir(parents=True, exist_ok=True)
+    f16_gguf = f16_parent / f"{args.name_prefix}_f16.gguf"
     f16_manifest = f16_gguf.with_suffix(".gguf.manifest.json")
 
     # Step 1: Merge LoRA into full BF16 base model atomically with fingerprint verification (R-24)
@@ -172,6 +177,11 @@ def main() -> None:
         print(f"[GGUF 2/3] F16 GGUF size: {f16_gguf.stat().st_size / (1024**3):.2f} GB", flush=True)
     else:
         print(f"[GGUF 2/3] Reusing verified F16 GGUF at {f16_gguf.name} (fp={export_fp[:12]})", flush=True)
+
+    # Free merged BF16 intermediate before quantization to cut peak disk footprint by ~7.5 GB
+    if not args.keep_temp and merged_dir.exists():
+        shutil.rmtree(merged_dir)
+        print("[GGUF] Freed temporary BF16 merged dir before quantization.", flush=True)
 
     # Step 3: Quantize F16 GGUF -> requested quants atomically (Q8_0, Q6_K, etc.)
     for q in args.quants:

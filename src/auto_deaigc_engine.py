@@ -201,6 +201,12 @@ _CJK_BROKEN_SYNTAX_PATTERNS = (
     re.compile(r"旨在将[^。！？；]{2,32}得到"),
     re.compile(r"(?:^|[。！？；])\s*随着[^。！？；]{2,24}(?:的兴起|的发展|的推进|的普及)[，,]为"),
     re.compile(r"(?:^|[。！？；])\s*通过[^。！？；]{2,22}对[^。！？；]{2,22}起(?:着|到)"),
+    re.compile(r"(?:^|[。！？；])\s*由于[^。！？；]{2,36}[，,]使(?:得)?"),
+    re.compile(r"超过[^。！？；，、]{1,16}(?:以上|之多)|低于[^。！？；，、]{1,16}以下|大于[^。！？；，、]{1,16}以上|小于[^。！？；，、]{1,16}以下"),
+    re.compile(r"将[^。！？；，]{1,20}进行[^。！？；，]{1,12}进行"),
+    re.compile(r"的被[\u4e00-\u9fff]"),
+    re.compile(r"属于一种处于|作为一种[^。！？；，]{2,16}的一种"),
+    re.compile(r"[\u4e00-\u9fff]的[\u4e00-\u9fff]{1,6}的的"),
     re.compile(r"，，|。。"),
 )
 # Legitimate Chinese ABAB reduplications that rarely occur in academic prose (never false-reject if present in source)

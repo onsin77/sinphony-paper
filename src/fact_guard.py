@@ -40,6 +40,10 @@ _PARTIAL_SCOPE_MARKERS = (
 _ABS_NEG_FLIPS = ("不依赖", "并不依赖", "无需依赖", "毫不依赖", "完全不", "彻底不", "绝不", "绝非")
 
 _STAT_NEG_CUES = ("没有显著差异", "无显著差异", "不显著", "不再具有统计意义", "尚不足以", "不能直接外推", "尚不清楚")
+_POS_STAT_SIG_RE = re.compile(
+    r"(?<!没有)(?<!并不)(?<!未见)(?<!并非)(?<![不无非未没])(?:显著(?:高于|低于|正相关|负相关|相关|影响|提升|降低|改善|下降|上升|促进|抑制|差异)|具有统计学意义)"
+)
+_POS_STAT_SIG_KEEP_CUES = ("显著", "统计学意义", "统计学差异", "统计意义")
 _NEG_TOKENS = ("不", "无", "没", "非", "未", "尚", "难", "不足", "有限", "欠缺", "缺乏")
 
 _ACRO_RE = re.compile(r"(?<![A-Za-z])[A-Z][A-Z0-9]{2,9}(?![A-Za-z])")
@@ -132,6 +136,10 @@ def check_polarity_preservation(source: str, candidate: str) -> tuple[bool, list
             elif not any(nt in candidate for nt in _NEG_TOKENS):
                 reasons.append(f"polarity_stat_neg_dropped:{cue}")
                 break
+
+    # 3. Positive statistical significance qualifier dropped (e.g. "显著低于" -> "低于", "显著影响" -> "影响")
+    if _POS_STAT_SIG_RE.search(source) and not any(m in candidate for m in _POS_STAT_SIG_KEEP_CUES):
+        reasons.append("polarity_stat_sig_dropped")
 
     return len(reasons) == 0, reasons
 
@@ -311,32 +319,43 @@ class FactAuditResult:
 FACT_CRITIC_SYSTEM_PROMPT = (
     "你是一名极其严格的中文学术期刊审稿事实核查员。请逐句对照【原文】与【改写候选】，先做简短差异排查，再给出布尔判定（严禁改写文本）。\n"
     "请严格按以下字段顺序输出单行纯 JSON（不要 Markdown 代码块或多余文字）：\n"
-    "1. diffs (string)：先用不超过90字逐句核查五类常见改写隐患：①数字/年份/统计量/公式与图表编号/引文是否遗漏或错绑对象；"
-    "②程度、情态与结论强度是否被拔高或明显弱化（如把“缓解/改善”改为“解决”、把“可能/可应用于/旨在”改为“必然/已广泛应用于”、删去“往往/主要/核心”等限定、或把关键动因弱化为一般因素）；"
-    "③专业术语、数学符号指代绑定、概念类别、英文首次全称与缩写及括注双对象范围（如“甲(乙)”被缩为“甲”）或主客体/因果/对比关系是否被偷换、截断或擅添原文未提及的限定条件；"
-    "④是否出现错别字、叠词重复（如“方法方法”“模型中模型”）、口语化、缺主语/缺谓语残句或明显句式杂糅/搭配不当。"
+    "1. diffs (string)：先用不超过110字逐句核查五类常见改写隐患：①数字/年份/统计量/公式与图表及列范围编号/引文是否遗漏或错绑对象；"
+    "②情态、时态与结论强度是否漂移（如把“能够/可能/可应用于/旨在/有望/加速实现”改为“已经/实现了/必然/广泛”，或反过来把已然事实弱化为“能够”；把“缓解/应对/改善”拔高为“解决”；删漏“显著/潜在/往往/主要/核心/部分”等限定）；"
+    "③专业术语、数学符号指代绑定、概念类别、英文首次全称与缩写及并列/括注双对象范围（如“甲或乙”“甲(乙)”被缩为“甲”，或“指标≠数据”“定位≠地位”“影响≠预测”）或主客体/因果/对比关系是否被偷换、截断、遗漏论证维度或擅添原文未提及的前提/结论；"
+    "④是否出现错别字、叠词重复（如“方法方法”“模型中模型”）、口语化、缺主语/缺谓语残句（如“由于…使…”无主句）、动宾搭配不当或明显句式杂糅。"
     "若正常学术同义改写且完全忠实通顺，写“无实质偏差”。\n"
-    "2. number_binding_ok (bool)：所有数字、年份、公式/图表编号、统计值与引文及其绑定对象均准确一致无遗漏。\n"
-    "3. polarity_logic_ok (bool)：逻辑方向、因果强度、情态程度（或然/必然/目标/既成事实）、范围限定与主客体归属完全忠实原意。\n"
-    "4. term_accuracy_ok (bool)：专业术语、概念边界、英文缩写与括注范围均准确无偷换、无截断、无错别字。\n"
+    "2. number_binding_ok (bool)：所有数字、年份、公式/图表与列编号、统计值与引文及其绑定对象均准确一致无遗漏。\n"
+    "3. polarity_logic_ok (bool)：逻辑方向、因果强度、情态与时态（或然/必然/目标/已然事实）、显著性与范围限定及主客体归属完全忠实原意。\n"
+    "4. term_accuracy_ok (bool)：专业术语、概念边界、英文缩写与并列/括注范围均准确无偷换、无截断、无错别字。\n"
     "5. severe_colloquial_or_broken (bool)：是否出现口语化、叠词重复、残句、缺主语/谓语或明显搭配不当/句式杂糅。\n"
-    "6. issue (string)：若前3个bool全true且第5项为false，写 \"OK\"；否则用不超过35字精准指出首要缺陷。\n"
+    "6. issue (string)：若前3个bool全true且第5项为false，写 \"OK\"；否则用不超过40字精准指出首要缺陷。\n"
     '输出格式：{"diffs":"无实质偏差","number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"issue":"OK"}'
 )
 
 STRICT_HIGH_RISK_FACT_PROMPT = (
     "你是一名极其严谨的中文学术论文高风险段落审稿级事实与数据核查员。下面给出【原文】与【改写候选】。\n"
     "该段落属于高风险或大幅重构段，请你逐句对照核验，先做简短差异排查，再给出布尔判定（严禁改写文本），严格按顺序输出单行纯 JSON（不要 Markdown 或多余文字）：\n"
-    "1. diffs (string)：先用不超过100字逐一比对原文与改写稿：①每一个数字/年份/年代/百分比/量级单位/样本量/模型版本号/统计值/公式与图表编号/参考文献编号是否完全对得上绑定主体；"
-    "②因果方向、对比关系、主客体归属、否定词、程度与情态限定（如“缓解≠解决”“可能/旨在≠必然/广泛”“往往/核心”不可漏删）是否完全忠实；"
-    "③专业术语、概念类别、括注双对象范围与缩写是否准确无偷换或截断；④是否有错别字、叠词重复、残句或句式杂糅。若完全忠实通顺写“无实质偏差”。\n"
-    "2. number_binding_ok (bool)：全部数值、年份/年代、公式/图表编号与文献引文及其绑定对象完全一致、无遗漏、无张冠李戴。\n"
-    "3. polarity_logic_ok (bool)：核心论断、因果/对比方向、主客体归属、否定与程度/情态限定完全忠于原意，无拔高、无弱化、无臆造。\n"
-    "4. term_accuracy_ok (bool)：专业术语、概念类别、英文缩写与括注范围准确无偷换、无截断、无错别字。\n"
-    "5. severe_colloquial_or_broken (bool)：是否出现口语化、叠词重复、错别字、缺主语/谓语残句、搭配失当或畸形标点。\n"
-    "6. distortion_detected (bool)：综合以上各项，只要存在任何数据错配、程度/情态偏移、概念偷换、逻辑失真或核心论点跑偏即判 true；全部忠实原意判 false。\n"
-    "7. issue (string)：若前3个bool全true且第5、6项均为false，写 \"OK\"；否则用不超过35字精准指出具体缺陷。\n"
+    "1. diffs (string)：先用不超过130字逐一比对原文与改写稿：①每一个数字/年份/年代/百分比/量级单位/样本量/模型版本号/统计值/公式与图表及列范围编号/参考文献编号是否完全对得上绑定主体；"
+    "②因果方向、对比关系、主客体归属、否定词、情态/时态与程度限定（如“能够/可能/旨在/有望≠已经/实现了/必然”“缓解/应对≠解决”“显著/潜在/往往/核心”不可漏删，已然结论不可随意改为或然）是否完全忠实；"
+    "③专业术语、概念类别、并列与括注双对象范围（如“甲或乙”“甲(乙)”不可缩为“甲”，“指标≠数据”“定位≠地位”“影响≠预测”）及英文首次全称/缩写是否准确无偷换、无截断、无遗漏测量/论证维度；"
+    "④是否有错别字、叠词重复、口语词、缺主语/缺谓语残句（如“由于…使…”）、动宾搭配不当或句式杂糅。若完全忠实通顺写“无实质偏差”。\n"
+    "2. number_binding_ok (bool)：全部数值、年份/年代、公式/图表与列编号及文献引文与绑定对象完全一致、无遗漏、无张冠李戴。\n"
+    "3. polarity_logic_ok (bool)：核心论断、因果/对比方向、主客体归属、否定与情态/时态/显著性限定完全忠于原意，无拔高、无弱化、无臆造。\n"
+    "4. term_accuracy_ok (bool)：专业术语、概念类别、英文缩写与并列/括注范围准确无偷换、无截断、无错别字。\n"
+    "5. severe_colloquial_or_broken (bool)：是否出现口语化、叠词重复、错别字、缺主语/谓语残句、搭配失当、句式杂糅或畸形标点。\n"
+    "6. distortion_detected (bool)：综合以上各项，只要存在任何数据错配、情态/程度偏移、概念偷换、范围缩水、逻辑失真或核心论点跑偏即判 true；全部忠实原意判 false。\n"
+    "7. issue (string)：若前3个bool全true且第5、6项均为false，写 \"OK\"；否则用不超过40字精准指出具体缺陷。\n"
     '输出格式：{"diffs":"无实质偏差","number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"distortion_detected":false,"issue":"OK"}'
+)
+
+STRICT_SUBTLE_LOGIC_SYNTAX_PROMPT = (
+    "你是一名中文学术期刊终审复核编辑。假设数字与引文已初核，现在请你专门逐句复查【原文】与【改写候选】之间是否存在四类容易被初审漏过的隐蔽实质瑕疵（严禁改写文本）：\n"
+    "① 情态/时态与程度漂移：如把“能够/可能/旨在/有望/将/加速实现”改为“已经/实现了/必然/使之成为”，或把已然发现弱化为“能够/可能”；把“缓解/应对/改善”夸大为“解决”；漏删“显著/潜在/主要/核心/往往/部分/较早”等关键限定。\n"
+    "② 概念边界与范围偷换：如把并列或括注双对象（“A或B”“A与B”“A(B)”）缩水成单一对象；把专业概念换成不同或更泛的词（如“财务指标→财务数据”“优质服务→客服服务”“影响→预测”“法律定位→法律地位”）；擅自增补原文没有的实体/因果断言，或遗漏原文明确交代的测量维度、列/表范围与核心结论。\n"
+    "③ 逻辑与指代错误：主客体颠倒、因果与条件关系错位、强行加入原文没有的“然而/因此”等错误转折因果。\n"
+    "④ 学术汉语语法与搭配硬伤：无主语/缺谓语残句（如“由于…使…”）、动宾搭配失当、句式杂糅（如“属于一种处于…”“将…进行…进行…”“推动了…的被…”）、词重复或口语化表达。\n"
+    "注意：允许正常的学术同义改写、句式重组与语序调整；只要核心语义、情态强度、概念边界与中文语法完整准确，即判通过，切勿吹毛求疵。严格按顺序输出单行纯 JSON（不要 Markdown 或多余文字）：\n"
+    '{"diffs":"无实质偏差","number_binding_ok":true,"polarity_logic_ok":true,"term_accuracy_ok":true,"severe_colloquial_or_broken":false,"distortion_detected":false,"issue":"OK"}'
 )
 
 
@@ -377,11 +396,15 @@ def audit_candidate_fidelity(
     candidate: str,
     ds_client: DeepSeekClient | None = None,
     strict_high_risk: bool = False,
+    two_stage_verify: bool = False,
 ) -> FactAuditResult:
     """Run deterministic guards + optional Read-Only DeepSeek Fact Critic (temperature=0.0, disk-cached).
 
     Always fails closed when an LLM critic is configured (`ds_client is not None`) and parsing/API fails,
     preventing unverified candidates from ever being counted as verified passes.
+    When `two_stage_verify=True` and `strict_high_risk=True` (non-reasoner filter), candidates passing
+    Pass 1 undergo a focused Pass 2 subtle-logic/modality/concept/syntax verification (same model family,
+    completely heterogeneous from any independent `deepseek-reasoner` auditor).
     """
     det_ok, det_reasons, _, _ = run_deterministic_fact_guards(source, candidate)
     if not det_ok:
@@ -418,35 +441,35 @@ def audit_candidate_fidelity(
     sys_prompt = STRICT_HIGH_RISK_FACT_PROMPT if strict_high_risk else FACT_CRITIC_SYSTEM_PROMPT
     user_msg = f"【原文】\n{source}\n\n【改写候选】\n{candidate}"
     is_reasoner = "reasoner" in str(getattr(ds_client, "model", "") or "").lower()
-    req_max_tok = 4096 if is_reasoner else (440 if strict_high_risk else 360)
-    retry_max_tok = 4096 if is_reasoner else 480
-    try:
+    req_max_tok = 4096 if is_reasoner else (540 if strict_high_risk else 420)
+    retry_max_tok = 4096 if is_reasoner else 560
+
+    def _run_llm_pass(prompt_str: str, expect_strict: bool) -> FactAuditResult:
         raw = ds_client.chat(
             messages=[
-                {"role": "system", "content": sys_prompt},
+                {"role": "system", "content": prompt_str},
                 {"role": "user", "content": user_msg},
             ],
             temperature=0.0,
             top_p=1.0,
             max_tokens=req_max_tok,
         )
-        parsed = _parse_fact_json(raw, strict_high_risk=strict_high_risk)
+        parsed = _parse_fact_json(raw, strict_high_risk=expect_strict)
         if not parsed:
-            # Retry once with explicit JSON-only reminder before failing closed
             raw_retry = ds_client.chat(
                 messages=[
-                    {"role": "system", "content": sys_prompt},
+                    {"role": "system", "content": prompt_str},
                     {"role": "user", "content": user_msg + "\n\n注意：只输出合法单行JSON对象，所有布尔值必须是 true/false，不要输出其他任何字符。"},
                 ],
                 temperature=0.0,
                 top_p=1.0,
                 max_tokens=retry_max_tok,
             )
-            parsed = _parse_fact_json(raw_retry, strict_high_risk=strict_high_risk)
+            parsed = _parse_fact_json(raw_retry, strict_high_risk=expect_strict)
         if not parsed:
             return FactAuditResult(
                 audited=False,
-                strict_mode=strict_high_risk,
+                strict_mode=expect_strict,
                 distortion_detected=True,
                 issue="critic_parse_failed",
                 det_reasons=[],
@@ -470,9 +493,17 @@ def audit_candidate_fidelity(
             distortion_detected=bool(parsed.get("distortion_detected", False) or contradiction),
             issue=issue_str,
             audited=True,
-            strict_mode=strict_high_risk,
+            strict_mode=expect_strict,
             det_reasons=[],
         )
+
+    try:
+        res1 = _run_llm_pass(sys_prompt, strict_high_risk)
+        if two_stage_verify and strict_high_risk and (not is_reasoner) and res1.fully_clean:
+            res2 = _run_llm_pass(STRICT_SUBTLE_LOGIC_SYNTAX_PROMPT, True)
+            if not res2.fully_clean:
+                return res2
+        return res1
     except Exception:
         # Always fail closed when LLM critic fails so unaudited candidates are NEVER marked verified
         return FactAuditResult(

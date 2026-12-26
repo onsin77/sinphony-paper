@@ -68,7 +68,7 @@ from src.placeholder_guard import (
     restore_placeholders,
 )
 
-PIPELINE_GATE_VERSION = "v6.6.0-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-stutter-cotfg-bilingualexp"
+PIPELINE_GATE_VERSION = "v6.7.0-en-v2-cjkspace-v2-nlicov-hrrescue-nlitier-localfc-eqref-stutter-v2-cotfg-bilingualexp-statsig-2stagefg-syntaxrep"
 # Fail-closed governance (HOLD_DEFAULT_V5): production defaults stay on V5 Clean until a single-run artifact passes ALL Gate 1-8.
 DEFAULT_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v5_clean/best"
 EXPERIMENTAL_PROXY_REL = "checkpoints/vip_proxy_qwen05b_v6/best"
@@ -1342,7 +1342,7 @@ def run_local_v5_phase4b_pass(
     specs: list[tuple[int, str, str, str, int, float, float, float]] = []
     for idx, reason, src_text, verified_seeds in repair_items:
         clean_seeds = [s for s in verified_seeds if s and s.strip() and s.strip() != src_text.strip()]
-        if reason == "fact_repair":
+        if reason in ("fact_repair", "syntax_repair"):
             if clean_seeds:
                 specs.append((idx, "fact_repair_v5_src", src_text, src_text, 2, 0.68, 0.88, 1.06))
                 for s_i, seed in enumerate(clean_seeds[:2], start=1):
@@ -2607,7 +2607,8 @@ def main() -> None:
 
         def _need_strict(ce: CandidateEval) -> bool:
             return bool(
-                strict_high_risk
+                args.mode == "deep"
+                or strict_high_risk
                 or orig_p_val >= 0.45
                 or _is_short_para(src_txt)
                 or ce.bge_sim < preset["bge_min"]
@@ -2615,11 +2616,21 @@ def main() -> None:
                 or count_numeric_rigid_tokens(src_txt, terms=terms) >= 2
             )
 
-        audit0 = audit_candidate_fidelity(src_txt, c0[0].text, fact_client, strict_high_risk=_need_strict(c0[0]))
+        def _audit_cand(ce: CandidateEval) -> FactAuditResult:
+            use_strict = _need_strict(ce)
+            return audit_candidate_fidelity(
+                src_txt,
+                ce.text,
+                fact_client,
+                strict_high_risk=use_strict,
+                two_stage_verify=(args.mode == "deep" and use_strict),
+            )
+
+        audit0 = _audit_cand(c0[0])
         if audit0.fully_clean:
             return c0, m0, audit0, False
 
-        # Tone-only warning (facts & data 100% intact): switch to another low-risk V5-washed clean candidate if available
+        # Tone/syntax-only warning (facts & data 100% intact): switch to another low-risk washed clean candidate, else queue Phase 4b syntax repair!
         if audit0.factual_ok and audit0.severe_colloquial_or_broken:
             checked_alts = 0
             for alt_c, alt_m in ranked[1:]:
@@ -2627,13 +2638,14 @@ def main() -> None:
                     continue
                 if alt_c[2] > c0[2] + 0.18 or alt_c[0].v35_prob > max(0.32, c0[0].v35_prob + 0.22):
                     continue
-                alt_audit = audit_candidate_fidelity(src_txt, alt_c[0].text, fact_client, strict_high_risk=_need_strict(alt_c[0]))
+                alt_audit = _audit_cand(alt_c[0])
                 checked_alts += 1
                 if alt_audit.fully_clean:
                     return alt_c, alt_m, alt_audit, False
                 if checked_alts >= 10:
                     break
-            return c0, m0, audit0, False
+            need_syntax_rep = bool(allow_v5_repair_queue and args.engine in ("cascade", "local"))
+            return c0, m0, audit0, need_syntax_rep
 
         # Real factual / data-alignment failure: exhaustively scan up to 10 alternative washed candidates first (ZERO rebound!)
         best_fact_alt: tuple[tuple[CandidateEval, float, float], str, FactAuditResult] | None = None
@@ -2643,7 +2655,7 @@ def main() -> None:
                 continue
             if alt_c[0].v35_prob > max(0.35, orig_p_val - 0.06) and alt_c[2] > orig_j_val + 0.04:
                 continue
-            alt_audit = audit_candidate_fidelity(src_txt, alt_c[0].text, fact_client, strict_high_risk=_need_strict(alt_c[0]))
+            alt_audit = _audit_cand(alt_c[0])
             checked_alts += 1
             if alt_audit.fully_clean:
                 return alt_c, alt_m, alt_audit, False
@@ -2652,7 +2664,8 @@ def main() -> None:
             if checked_alts >= 10:
                 break
         if best_fact_alt is not None:
-            return best_fact_alt[0], best_fact_alt[1], best_fact_alt[2], False
+            need_syntax_rep = bool(allow_v5_repair_queue and args.engine in ("cascade", "local"))
+            return best_fact_alt[0], best_fact_alt[1], best_fact_alt[2], need_syntax_rep
 
         # No existing local/V5-washed candidate passed factual audit -> queue Phase 4b surgical repair!
         if allow_v5_repair_queue and args.engine in ("cascade", "local"):
@@ -2665,7 +2678,7 @@ def main() -> None:
         for alt_c, alt_m in ranked[1:]:
             if alt_c[0].v35_prob >= orig_p_val - 0.03 and alt_c[2] >= orig_j_val:
                 continue
-            alt_audit = audit_candidate_fidelity(src_txt, alt_c[0].text, fact_client, strict_high_risk=_need_strict(alt_c[0]))
+            alt_audit = _audit_cand(alt_c[0])
             if alt_audit.factual_ok:
                 return alt_c, alt_m, alt_audit, False
         return None, "reverted_for_fact_safety", audit0, False
@@ -2870,7 +2883,8 @@ def main() -> None:
 
         # Unified Phase 4b queueing (Zero-Escape + Mandatory Cascade Washing):
         if needs_repair:
-            repair_queue.append((idx, "fact_repair", fa_res.issue, "", scored_all))
+            rep_reason = "syntax_repair" if rec["selected_strategy"] != "keep_original" else "fact_repair"
+            repair_queue.append((idx, rep_reason, fa_res.issue, "", scored_all))
         elif (
             args.engine in ("cascade", "local")
             and rec["selected_strategy"] == "keep_original"
@@ -3199,6 +3213,9 @@ def main() -> None:
                 ):
                     accept2 = False
 
+                if reason == "syntax_repair" and not fa_res2.fully_clean:
+                    accept2 = False
+
                 if accept2:
                     assert picked2 is not None
                     best_e, best_wp, best_jr = picked2
@@ -3209,12 +3226,12 @@ def main() -> None:
                     if not use_llm_fact_critic:
                         fa_st2 = "unverified_local"
                     elif is_v5_win and fa_res2.fully_clean:
-                        fa_st2 = "repaired_v5" if reason == "fact_repair" else "rescued_v5"
+                        fa_st2 = "repaired_v5" if reason in ("fact_repair", "syntax_repair") else "rescued_v5"
                     elif fa_res2.fully_clean:
                         fa_st2 = "pass"
                     else:
                         fa_st2 = "tone_review"
-                    suffix = "repaired" if reason == "fact_repair" else "rescued"
+                    suffix = "repaired" if reason in ("fact_repair", "syntax_repair") else "rescued"
                     results[idx] = {
                         "body_idx": idx,
                         "doc_para_idx": it["doc_para_idx"],
@@ -3241,7 +3258,9 @@ def main() -> None:
                         "phase4b_reason": reason,
                     }
                 else:
-                    if reason == "fact_repair":
+                    if reason == "syntax_repair":
+                        results[idx]["phase4b_reason"] = "syntax_repair_kept_r1"
+                    elif reason == "fact_repair":
                         results[idx]["status"] = "reverted_for_fact_safety"
                         results[idx]["fact_audit_status"] = "reverted_for_fact_safety"
                         results[idx]["fact_audit_issue"] = issue_hint

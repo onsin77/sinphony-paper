@@ -1009,14 +1009,32 @@ def stage_assemble_v66_datasets(
 
     def _add_dpo(item: dict[str, Any]) -> bool:
         pr = (item.get("prompt") or "").strip()
-        ch = (item.get("chosen") or "").strip()
+        ch = clean_cjk_punc_spacing((item.get("chosen") or "").strip())
         rj = (item.get("rejected") or "").strip()
         if not pr or not ch or not rj or ch == rj:
             return False
+        if "【待改写段落】\n" in pr:
+            head_p, rest_p = pr.split("【待改写段落】\n", 1)
+            if "<|im_end|>" in rest_p:
+                src_raw, tail_p = rest_p.split("<|im_end|>", 1)
+                src_clean = clean_cjk_punc_spacing(src_raw.strip())
+                pr = f"{head_p}【待改写段落】\n{src_clean}<|im_end|>{tail_p}"
+            else:
+                src_clean = clean_cjk_punc_spacing(rest_p.strip())
+                pr = f"{head_p}【待改写段落】\n{src_clean}"
+        else:
+            src_clean = pr
         if len(ch) < 140 or count_sentences(ch) < 3:
             return False
         if _has_masked_cjk_typography_leak(ch) or has_word_stutter_or_broken_syntax(ch):
             return False
+        if has_spurious_cjk_punc_space(ch) or has_spurious_cjk_punc_space(src_clean):
+            return False
+        if find_hallucinated_english_tokens(src_clean, ch) or find_hallucinated_english_tokens(ch, src_clean):
+            return False
+        item = dict(item)
+        item["prompt"] = pr
+        item["chosen"] = ch
         sig = (pr, ch, rj)
         if sig in seen_dpo:
             return False
@@ -1241,10 +1259,29 @@ def stage_assemble_v66_datasets(
             "criterion": "placeholder-preserving semantic/syntax defect pair",
         },
     }
+    dpo_chosen_cjk_space = sum(1 for r in dpo_rows if has_spurious_cjk_punc_space(r["chosen"]))
+    dpo_chosen_rev_en = sum(
+        1
+        for r in dpo_rows
+        if find_hallucinated_english_tokens(
+            r["chosen"],
+            r["prompt"].split("【待改写段落】\n", 1)[-1].split("<|im_end|>", 1)[0],
+        )
+    )
+    dpo_chosen_fwd_en = sum(
+        1
+        for r in dpo_rows
+        if find_hallucinated_english_tokens(
+            r["prompt"].split("【待改写段落】\n", 1)[-1].split("<|im_end|>", 1)[0],
+            r["chosen"],
+        )
+    )
     assert sft_lt140 == 0 and sft_lt3s == 0
     assert sft_rev_en == 0 and sft_fwd_en == 0, f"SFT bidirectional EN drift violation: rev={sft_rev_en}, fwd={sft_fwd_en}"
     assert sft_cjk_space == 0, f"SFT spurious CJK punc space violation: {sft_cjk_space}"
     assert dpo_chosen_lt140 == 0 and dpo_chosen_lt3s == 0
+    assert dpo_chosen_rev_en == 0 and dpo_chosen_fwd_en == 0, f"DPO chosen bidirectional EN violation: rev={dpo_chosen_rev_en}, fwd={dpo_chosen_fwd_en}"
+    assert dpo_chosen_cjk_space == 0, f"DPO chosen spurious CJK punc space violation: {dpo_chosen_cjk_space}"
     assert dpo_nonstrict_v6 == 0
     assert {r["doc_id"] for r in dpo_rows} >= all_sft_docs
 

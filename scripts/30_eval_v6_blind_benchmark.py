@@ -1792,10 +1792,13 @@ def run_unified_fair_benchmark(
     include_v64_ckpt50 = bool(getattr(args, "include_v64_ckpt50", False))
     include_v65 = bool(getattr(args, "include_v65", False))
     include_v66 = bool(getattr(args, "include_v66", False))
+    include_v7 = bool(getattr(args, "include_v7", False))
 
     explicit_primary = str(getattr(args, "primary_candidate", "") or "").strip()
     if explicit_primary:
         primary_tag = explicit_primary
+    elif include_v7:
+        primary_tag = "v7"
     elif include_v66:
         primary_tag = "v66"
     elif include_v65:
@@ -1817,11 +1820,14 @@ def run_unified_fair_benchmark(
         "v64_ckpt50": "V6.4-ckpt50",
         "v65": "V6.5",
         "v66": "V6.6",
+        "v7": "V7",
     }
     primary_label = label_map.get(primary_tag, primary_tag.upper())
     out_rep_override = str(getattr(args, "out_rep_dir", "") or "").strip()
     if out_rep_override:
         rep_dir = PROJECT_ROOT / out_rep_override
+    elif include_v7:
+        rep_dir = PROJECT_ROOT / args.v7_rep_dir
     elif include_v66:
         rep_dir = PROJECT_ROOT / args.v66_rep_dir
     elif include_v65:
@@ -1834,21 +1840,29 @@ def run_unified_fair_benchmark(
     report_prefix = str(getattr(args, "report_prefix", "") or "").strip() or primary_tag
 
     cand_data_key = (
-        "v66"
-        if primary_tag == "v66"
+        "v7"
+        if primary_tag == "v7"
         else (
-            "v65"
-            if primary_tag == "v65"
-            else ("v64" if primary_tag in ("v64", "v64_ckpt50") else ("v63" if primary_tag == "v63" else ("v62" if primary_tag == "v62" else "v64")))
+            "v66"
+            if primary_tag == "v66"
+            else (
+                "v65"
+                if primary_tag == "v65"
+                else ("v64" if primary_tag in ("v64", "v64_ckpt50") else ("v63" if primary_tag == "v63" else ("v62" if primary_tag == "v62" else "v64")))
+            )
         )
     )
     primary_data_dir = PROJECT_ROOT / (
-        args.v66_data_dir
-        if cand_data_key == "v66"
+        args.v7_data_dir
+        if cand_data_key == "v7"
         else (
-            args.v65_data_dir
-            if cand_data_key == "v65"
-            else (args.v64_data_dir if cand_data_key == "v64" else (args.v63_data_dir if cand_data_key == "v63" else args.v62_data_dir))
+            args.v66_data_dir
+            if cand_data_key == "v66"
+            else (
+                args.v65_data_dir
+                if cand_data_key == "v65"
+                else (args.v64_data_dir if cand_data_key == "v64" else (args.v63_data_dir if cand_data_key == "v63" else args.v62_data_dir))
+            )
         )
     )
     cand_leak_audit = verify_candidate_zero_blind_leakage(
@@ -1963,6 +1977,18 @@ def run_unified_fair_benchmark(
                 "gguf": args.v66_gguf,
                 "proxy": args.v66_proxy,
                 "lora": args.v66_lora,
+                "legacy_dir": "",
+            }
+        )
+    if include_v7:
+        arm_specs.append(
+            {
+                "tag": "v7",
+                "label": "V7 (V7 Q8_0 + V6 Proxy)",
+                "short": "V7",
+                "gguf": args.v7_gguf,
+                "proxy": args.v7_proxy,
+                "lora": args.v7_lora,
                 "legacy_dir": "",
             }
         )
@@ -2287,6 +2313,9 @@ def run_unified_fair_benchmark(
     present_tags = {s["tag"] for s in arm_specs}
     pairwise_block: dict[str, Any] = {}
     for a, b in [
+        ("v7", "v5"),
+        ("v7", "v5_v6p"),
+        ("v5_v6p", "v5"),
         ("v66", "v5"),
         ("v66", "v65"),
         ("v66", "v64_ckpt50"),
@@ -2404,7 +2433,7 @@ def run_unified_fair_benchmark(
         f"val {v6_leak_audit['val_unique_para_hashes']} 精确哈希 = `0`（跳过 `v6_synth_raw.jsonl` 显式 `split=val` {v6_leak_audit.get('val_exact_skipped_val_split_rows', 0)} 行）、"
         f"val chunk 30字 n-gram（覆盖 {v6_leak_audit.get('val_chunk_count', 0)} chunk / {v6_leak_audit.get('val_chunk_unique_ngrams', 0):,} n-gram，不含 manifest 其余非 chunk 全文段）非术语正文重叠 = `0`"
         + (f"（另显式披露历史共享双语术语注记碰撞：{v6_gloss_rows} 行 / {len(v6_gloss_files)} 活跃文件，均为短术语“循环神经网络（RNN）”窗口）" if v6_gloss_rows else "")
-        + f"；`data/{cand_data_key}`（{len(cand_leak_audit['checked_training_files'])} 文件）活跃训练集 blind + val（{cand_leak_audit['val_unique_para_hashes']} 精确哈希 + {cand_leak_audit['val_unique_ngrams']:,} val chunk 30字 n-gram）重叠 = `0`"
+        + f"；`{primary_data_dir.relative_to(PROJECT_ROOT).as_posix()}`（{len(cand_leak_audit['checked_training_files'])} 文件）活跃训练集 blind + val（{cand_leak_audit['val_unique_para_hashes']} 精确哈希 + {cand_leak_audit['val_unique_ngrams']:,} val chunk 30字 n-gram）重叠 = `0`"
         + (f"（废弃 `{cand_data_key}_synth_raw.jsonl` 有 {len(raw_notes)} 条未入训短术语注记碰撞）" if raw_notes else "")
         + "。",
         f"- **腾讯朱雀精确账目（按激活缓存键复算）**：`cache_only={cache_only}`"
@@ -2596,6 +2625,7 @@ def main() -> None:
     parser.add_argument("--include-v64-ckpt50", action="store_true", help="With --unified-fair, include V6.4 checkpoint-50 zero-retrain arm")
     parser.add_argument("--include-v65", action="store_true", help="With --unified-fair, include V6.5 clean-data retrain arm")
     parser.add_argument("--include-v66", action="store_true", help="With --unified-fair, include V6.6 expanded 61-doc & online-DPO arm")
+    parser.add_argument("--include-v7", action="store_true", help="With --unified-fair, include V7 spotless 61-doc & sweet-spot DPO arm")
     parser.add_argument("--arms", type=str, default="", help="Optional comma/space-separated subset of arms in --unified-fair (e.g. v5,v5_v6p,v6,v62,v64_ckpt50)")
     parser.add_argument("--primary-candidate", type=str, default="", help="Optional primary candidate arm tag in --unified-fair (e.g. v62, v64, v64_ckpt50)")
     parser.add_argument("--out-rep-dir", type=str, default="", help="Optional output report directory override in --unified-fair (e.g. reports/v641)")
@@ -2645,6 +2675,11 @@ def main() -> None:
     parser.add_argument("--v66-lora", type=str, default="checkpoints/dpo_qwen3_4b_v66/final_lora")
     parser.add_argument("--v66-data-dir", type=str, default="data/v66")
     parser.add_argument("--v66-rep-dir", type=str, default="reports/v66")
+    parser.add_argument("--v7-gguf", type=str, default="checkpoints/gguf_v7/sinphony_qwen3_4b_v7_Q8_0.gguf")
+    parser.add_argument("--v7-proxy", type=str, default="checkpoints/vip_proxy_qwen05b_v6/best")
+    parser.add_argument("--v7-lora", type=str, default="checkpoints/dpo_qwen3_4b_v7/final_lora")
+    parser.add_argument("--v7-data-dir", type=str, default="data/v66")
+    parser.add_argument("--v7-rep-dir", type=str, default="reports/v7")
     parser.add_argument("--v64-ckpt50-proxy", type=str, default="checkpoints/vip_proxy_qwen05b_v6/best")
     parser.add_argument("--v64-ckpt50-lora", type=str, default="checkpoints/dpo_qwen3_4b_v64/checkpoint-50")
     args = parser.parse_args()
